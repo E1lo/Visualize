@@ -11,4 +11,6 @@ A 3D training bench: wire up batteries, relays, fuses, lamps and control units, 
 - `test/fuzz.cjs`: random actions on the circuit, checks Kirchhoff balance and voltages.
 - `test/solve.cjs`: plays every task in Chromium. Needs Playwright and an unpacked `three@0.147.0`; set `THREE_DIR` to it.
 
+The view draws a frame only when something visible changed. It has three quality levels (pixel ratio, shadows): integrated Intel graphics and machines with up to 4 threads start on the lightest, and slow frames lower the level automatically.
+
 Serve the folder over HTTP and open `index.html`. Fuse timing was fitted to the Littelfuse ATOF time-current table. Wire heat loss values are approximations.

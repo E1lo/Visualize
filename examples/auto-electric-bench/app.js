@@ -166,7 +166,7 @@ function loop(t) { requestAnimationFrame(loop); if (paused || app.stop) return; 
 // ---------- керування ----------
 $('mm').innerHTML = GA.map(g => `<option value="${g}">${String(g).replace('.', ',')} мм²</option>`).join(''); $('mm').onchange = e => { gauge = +e.target.value; bench.color = WC[gauge]; };
 document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => setTool(b.dataset.t));
-$('bUndo').onclick = () => { const f = hist.pop(); if (f) { const n = hist.length; f(); hist.length = n; } }; $('bFit').onclick = () => bench.fit(); $('bIn').onclick = () => bench.zoom(.7); $('bOut').onclick = () => bench.zoom(1.4); $('bSch').onclick = () => dlg('Схема', drawScheme(app.sch));
+$('bUndo').onclick = () => { const f = hist.pop(); if (f) { const n = hist.length; f(); hist.length = n; } }; $('bFit').onclick = () => bench.fit(); const QN = ['Графіка: легка', 'Графіка: середня', 'Графіка: гарна'], qText = () => { $('bQ').textContent = QN[bench.q]; }; app.initQ = () => { let q = null; try { q = localStorage.getItem(key + '-q'); } catch { } if (q !== null && QN[+q]) { bench.auto = false; bench.quality(+q); } qText(); const old = bench.quality.bind(bench); bench.quality = k => { old(k); qText(); }; }; $('bQ').onclick = () => { bench.auto = false; bench.quality((bench.q + 1) % 3); try { localStorage.setItem(key + '-q', bench.q); } catch { } }; $('bIn').onclick = () => bench.zoom(.7); $('bOut').onclick = () => bench.zoom(1.4); $('bSch').onclick = () => dlg('Схема', drawScheme(app.sch));
 $('bX').onclick = () => { if (!xray && !app.l.learn && !app.logs.xray) { app.log('xray'); app.pen(10, 'Дивився на струм замість вимірів'); } setX(!xray); };
 $('bSnd').onclick = e => { sound = !sound; e.currentTarget.setAttribute('aria-pressed', sound); }; $('bRe').onclick = () => { load(app.l); }; $('bMap').onclick = map; $('goal').onclick = () => $('task').scrollIntoView({ behavior: 'smooth' }); $('bScan').onclick = () => scanner.show('main');
 $('md').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; app.setMode(b.dataset.m); };
@@ -192,7 +192,7 @@ async function boot() {
       pick: h => { if (pend) { pend = null; bench.pend(null); } if (h?.comp?.type === 'switch') { inspect(h); if (!h.comp.hold) act('toggle'); return; } inspect(h); },
     });
   } catch (e) { console.error(e); $('load').textContent = 'Браузер не зміг запустити 3D (WebGL). Онови сторінку або відкрий її в іншому браузері.'; return; }
-  $('load').remove(); scanner = app.scanner = new Scanner(app); const h = window.claude?.hot; h?.snapshot?.(() => ({ id: app.l?.id }));
+  $('load').remove(); app.initQ(); scanner = app.scanner = new Scanner(app); const h = window.claude?.hot; h?.snapshot?.(() => ({ id: app.l?.id }));
   load(LEVELS.find(l => l.id === (h?.data?.id || save.last)) || LEVELS[0]); requestAnimationFrame(loop); app.ready = true;
   try { // прогрес між пристроями
     const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user'), id = user && await user.id(); if (!db || !id) return; const doc = db.collection('data/users/' + id).doc('progress'), s = await doc.get(); if (s.exists) { const d = s.data(); for (const k in d.best || {}) save.best[k] = Math.max(save.best[k] || 0, d.best[k]); if ((d.shift?.cars || 0) > save.shift.cars) save.shift = { ...d.shift }; } else if (s.metadata?.fromCache) return;

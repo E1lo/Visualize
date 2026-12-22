@@ -5,19 +5,32 @@ class Bench {
     this.host = host; this.on = on; this.ls = innerWidth < 700 ? 1.35 : 1; this.items = {}; this.wires = {}; this.parts = []; this.anim = 0; this.tapAt = -1e4;
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
     r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .95;
-    r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFSoftShadowMap; r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.75 : 2));
+    r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFSoftShadowMap; 
     host.prepend(r.domElement); r.domElement.setAttribute('aria-label', '3D-стенд'); r.domElement.style.touchAction = 'none';
     const s = this.s = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(36, 1, .1, 120);
     const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new THREE.RoomEnvironment(), .04).texture;
-    this.sun = new THREE.DirectionalLight('#fff4e2', 1.9); this.sun.position.set(-5, 11, 4); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun = new THREE.DirectionalLight('#fff4e2', 1.9); this.sun.position.set(-5, 11, 4); this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, { left: -8, right: 8, top: 6, bottom: -6, near: 1, far: 26 }); this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .02;
     s.add(this.sun, this.amb = new THREE.HemisphereLight('#dbeaff', '#39506b', .25));
     this.ctl = new THREE.OrbitControls(this.cam, r.domElement);
     Object.assign(this.ctl, { minPolarAngle: .05, maxPolarAngle: 1.3, minAzimuthAngle: -1.2, maxAzimuthAngle: 1.2, minDistance: 3, maxDistance: 34, enableDamping: true, screenSpacePanning: false, touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } });
     this.ray = new THREE.Raycaster(); this.world = new THREE.Group(); s.add(this.world);
-    this.table(); this.fx(); this.probes(); this.bind();
+    this.dirty = 1; this.quality(this.guess()); this.table(); this.fx(); this.probes(); this.bind();
     new ResizeObserver(() => this.size()).observe(host); this.size();
   }
+  // Якість: 2 гарна, 1 середня, 0 легка. Слабкі відеокарти починають з легкої, далі автомат знижує сам.
+  guess() {
+    const gl = this.r.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'), n = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    const touch = matchMedia('(pointer: coarse)').matches;
+    if (/intel|swiftshader|llvmpipe|software|basic render/i.test(n)) return 0; if (touch) return 2;
+    if ((navigator.hardwareConcurrency || 4) <= 4) return 0; // Safari на Mac ховає назву: «Apple GPU» буває й на Intel
+    return /apple m\d|nvidia|geforce|radeon|amd/i.test(n) ? 2 : 1;
+  }
+  quality(q) {
+    this.q = q; this.slow = 0; this.r.setPixelRatio(Math.min(devicePixelRatio, [1, 1.25, innerWidth < 700 ? 1.75 : 2][q])); const sh = q > 0;
+    if (this.sun.castShadow !== sh) { this.sun.castShadow = sh; this.s.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } this.touch(); this.size();
+  }
+  touch() { this.dirty = 1; this.shade = 1; } // щось змінилось: перемалювати стіл і тіні
   P(x, y, h = 0) { return new THREE.Vector3((x - 600) / 100, h, (y - 360) / 100); }
   mat(c, rough = .6, metal = 0, o) { return new THREE.MeshStandardMaterial({ envMapIntensity: metal > .5 ? .8 : .42, color: c, roughness: rough, metalness: metal, ...o }); }
   mesh(g, m, x = 0, y = 0, z = 0, sh = true) { const k = new THREE.Mesh(g, m); k.position.set(x, y, z); k.castShadow = k.receiveShadow = sh; return k; }
@@ -43,11 +56,11 @@ class Bench {
   }
   table() {
     const g = this.deco = new THREE.Group(); this.s.add(g);
-    const wood = this.mesh(new THREE.BoxGeometry(120, .5, 90), this.mat('#8a5a34', .55), 0, -.36, 0); this.wood = wood;
+    const wood = this.mesh(new THREE.BoxGeometry(120, .5, 90), new THREE.MeshLambertMaterial({ color: '#fff' }), 0, -.36, 0); this.wood = wood;
     wood.material.map = this.tex(8, 8, (c, w, h) => { c.fillStyle = '#c69467'; c.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(${70 + Math.random() * 60},35,10,${Math.random() * .13})`; c.fillRect(0, Math.random() * h, w, Math.random() * .06); } c.fillStyle = 'rgba(40,20,5,.55)'; for (let y = 0; y < 8; y += 2) c.fillRect(0, y, w, .02); }, 96);
     wood.material.map.wrapS = wood.material.map.wrapT = THREE.RepeatWrapping; wood.material.map.repeat.set(16, 11); wood.material.color.set('#fff'); g.add(wood);
-    this.matTop = this.box(13.3, .1, 8.5, this.mat('#1f5c9c', .85), .25); this.matTop.position.y = -.1; g.add(this.matTop);
-    this.print = this.plane(12.9, 8.1, null, { toneMapped: true }); this.print.position.y = .004; this.print.material = this.mat('#fff', .9, 0, { transparent: true, depthWrite: false }); this.print.receiveShadow = true; g.add(this.print);
+    this.matTop = this.box(13.3, .1, 8.5, new THREE.MeshLambertMaterial({ color: '#2a6db3' }), .25); this.matTop.position.y = -.1; g.add(this.matTop);
+    this.print = this.plane(12.9, 8.1, null, { toneMapped: true }); this.print.position.y = .004; this.print.material = new THREE.MeshLambertMaterial({ color: '#fff', transparent: true, depthWrite: false }); this.print.receiveShadow = true; g.add(this.print);
   }
   printMat(car) {
     this.print.material.map?.dispose(); this.print.material.map = this.tex(12.9, 8.1, (c, w, h) => {
@@ -94,8 +107,8 @@ class Bench {
         const gl = M.mesh(new THREE.SphereGeometry(R * 1.6, 28, 8, 0, 7, 0, .66), M.mat(c.amber ? '#ffbe6b' : '#fff', .05, 0, { transparent: true, opacity: .16 }), 0, -R * 1.6 * .79 + .2, 0, false); h.add(gl);
         const ft = add(M.box(.7, .12, .6, M.mat('#2a2f35'))); ft.position.set(.66, 0, .56);
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.glow, color: c.amber ? '#ff9a1f' : '#fff1cf', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false })); halo.position.set(.66, .72, .74); add(halo);
-        const pl = new THREE.PointLight(c.amber ? '#ff8c1a' : '#ffe9bd', 0, 5, 1.6); pl.position.set(.66, 1.1, 1.05); add(pl);
-        it.up = () => { const b = c.b || 0; bm.emissiveIntensity = b * 3; sh.material.emissive.set(c.amber ? '#ff8a00' : b < .55 ? '#ffb45a' : '#fff0d0'); sh.material.emissiveIntensity = b * .9; halo.material.opacity = Math.min(1, b * .95); halo.material.color.set(c.amber ? '#ff9a1f' : b < .55 ? '#ffb765' : '#fff1cf'); halo.scale.setScalar(.6 + b * 2.4); pl.intensity = b * 2.6; bm.color.set(c.fault === 'dead' && c.seen ? '#4a4038' : c.amber ? '#f0a03a' : '#f7f3e8'); };
+        const pl = add(M.plane(4.4, 4.4, M.glow, { color: c.amber ? '#ff8c1a' : '#ffdf9e', blending: THREE.AdditiveBlending, opacity: 0 })); pl.position.set(.66, .02, .9);
+        it.up = () => { const b = c.b || 0; bm.emissiveIntensity = b * 3; sh.material.emissive.set(c.amber ? '#ff8a00' : b < .55 ? '#ffb45a' : '#fff0d0'); sh.material.emissiveIntensity = b * .9; halo.material.opacity = Math.min(1, b * .95); halo.material.color.set(c.amber ? '#ff9a1f' : b < .55 ? '#ffb765' : '#fff1cf'); halo.scale.setScalar(.6 + b * 2.4); pl.material.opacity = Math.min(.5, b * .42); pl.visible = halo.visible = b > .01; bm.color.set(c.fault === 'dead' && c.seen ? '#4a4038' : c.amber ? '#f0a03a' : '#f7f3e8'); };
         nameY = 1.18; break;
       }
       case 'heater': {
@@ -117,7 +130,7 @@ class Bench {
         const b = add(M.box(.5, .12, .84, M.mat('#1d2126', .6))); b.position.set(.32, 0, .44); const [col] = FUSE_COL[c.A] || ['#999']; const bod = new THREE.Group(); bod.position.set(.32, .12, .44); add(bod);
         const mt = M.mat(col, .25, 0, { transparent: true, opacity: .88 }); const top = M.box(.24, .34, .56, mt, .05); bod.add(top); for (const z of [-.2, .2]) bod.add(M.mesh(new THREE.BoxGeometry(.03, .16, .14), M.metal(), 0, .0, z)); const link = M.mesh(new THREE.TorusGeometry(.09, .016, 6, 14, Math.PI), M.metal('#e8e8e8')); link.rotation.y = Math.PI / 2; link.position.y = .16; bod.add(link);
         let lab; const tb = M.mat('#fff', .2, 0, { emissive: '#ffdf9a', emissiveIntensity: 0, transparent: true, opacity: .9 }), t = new THREE.Group(); t.position.copy(bod.position); t.add(M.cyl(.13, .2, M.metal('#c9a24a', .35))); const tbm = M.mesh(new THREE.SphereGeometry(.2, 20, 14), tb, 0, .28, 0); t.add(tbm); const th = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.glow, color: '#ffe0a0', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); th.position.y = .3; t.add(th); add(t);
-        it.up = () => { bod.visible = c.st === 'ok' || c.st === 'blown'; t.visible = c.st === 'test'; if (lab?.A !== c.A) { if (lab) bod.remove(lab); lab = M.text(String(c.A).replace('.', ','), .2, ['25', '20', '5'].includes(String(c.A)) ? '#15181b' : '#fff', 800); lab.A = c.A; lab.position.set(-lab.w / 2 + .0, .352, -.11); bod.add(lab); } mt.color.set(c.st === 'blown' && c.seen !== 0 ? new THREE.Color((FUSE_COL[c.A] || ['#999'])[0]).lerp(new THREE.Color('#1a1512'), .55) : (FUSE_COL[c.A] || ['#999'])[0]); link.visible = c.st === 'ok'; if (c.st === 'test') { const q = c.tl.b || 0; tb.emissiveIntensity = q * 2.5; th.material.opacity = Math.min(1, q); th.scale.setScalar(.4 + q * 1.5); } };
+        it.up = () => { bod.visible = c.st === 'ok' || c.st === 'blown'; t.visible = c.st === 'test'; if (lab?.A !== c.A) { if (lab) { bod.remove(lab); M.free(lab); } lab = M.text(String(c.A).replace('.', ','), .2, ['25', '20', '5'].includes(String(c.A)) ? '#15181b' : '#fff', 800); lab.A = c.A; lab.position.set(-lab.w / 2 + .0, .352, -.11); bod.add(lab); } mt.color.set(c.st === 'blown' && c.seen !== 0 ? new THREE.Color((FUSE_COL[c.A] || ['#999'])[0]).lerp(new THREE.Color('#1a1512'), .55) : (FUSE_COL[c.A] || ['#999'])[0]); link.visible = c.st === 'ok'; if (c.st === 'test') { const q = c.tl.b || 0; tb.emissiveIntensity = q * 2.5; th.material.opacity = Math.min(1, q); th.scale.setScalar(.4 + q * 1.5); } };
         nameY = 'r'; lw = 1.35; break;
       }
       case 'relay': {
@@ -158,13 +171,14 @@ class Bench {
     let s = 0; for (const ch of w.id) s = (s * 31 + ch.charCodeAt(0)) % 97; const cv = this.curve(a, b, s / 97), r = .024 + .0125 * Math.sqrt(w.mm), g = new THREE.Group(), m = this.mat(w.c, .42, 0, { emissive: '#ff3a00', emissiveIntensity: 0 });
     const t = this.mesh(new THREE.TubeGeometry(cv, 40, r, 8), m); g.add(t); const hit = new THREE.Mesh(new THREE.TubeGeometry(cv, 20, Math.max(.1, r * 1.8), 5), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.w = w; g.add(hit);
     for (const [e, p] of [['a', a], ['b', b]]) { const lug = this.mesh(new THREE.TorusGeometry(.08 + r * .3, .025, 8, 18), this.metal('#d9b56a', .3)); lug.rotation.x = Math.PI / 2; lug.position.copy(p.pos); lug.position.y += .015; g.add(lug); if (p.dir === 'n') { const tip = this.mesh(new THREE.SphereGeometry(.07, 12, 10), this.metal('#e0b070', .3)); tip.position.copy(p.pos); g.add(tip); } }
-    this.world.add(g); this.wires[w.id] = { g, m, hit, cv, w, base: new THREE.Color(w.c), ph: 0 };
+    this.touch(); this.world.add(g); this.wires[w.id] = { g, m, hit, cv, w, base: new THREE.Color(w.c), ph: 0 };
   }
-  dropWire(id) { const o = this.wires[id]; if (o) { this.world.remove(o.g); o.g.traverse(x => x.geometry?.dispose()); delete this.wires[id]; } }
+  dropWire(id) { const o = this.wires[id]; if (o) { this.world.remove(o.g); this.free(o.g); delete this.wires[id]; this.touch(); } }
+  free(g) { g.traverse(o => { if (!o.isSprite) o.geometry?.dispose(); const m = o.material; if (m) { if (m.map && m.map !== this.glow) m.map.dispose(); m.dispose(); } }); }
   load(c, def) {
-    for (const id in this.wires) this.dropWire(id); for (const id in this.items) this.world.remove(this.items[id].g); this.items = {}; this.c = c; this.smokes.forEach(s => { s.l = 0; s.sp.visible = false; });
+    for (const id in this.wires) this.dropWire(id); for (const id in this.items) { const g = this.items[id].g; this.world.remove(g); this.free(g); } this.items = {}; this.c = c; this.smokes.forEach(s => { s.l = 0; s.sp.visible = false; });
     this.printMat(def.car); for (const k of Object.values(c.comps)) this.build(k); for (const w of Object.values(c.wires)) this.drawWire(w);
-    const B = this.bb = new THREE.Box3(); for (const it of Object.values(this.items)) B.expandByObject(it.g); for (const o of Object.values(this.wires)) B.expandByObject(o.g); this.fit(); this.sel(null); this.sh = 5; this.hn = null;
+    const B = this.bb = new THREE.Box3(); for (const it of Object.values(this.items)) B.expandByObject(it.g); for (const o of Object.values(this.wires)) B.expandByObject(o.g); this.fit(); this.sel(null); this.touch(); this.hn = null;
   }
   zoom(k) { const c = this.cam.position, t = this.ctl.target, d = c.distanceTo(t), n = Math.max(3.2, Math.min(34, d * k)); c.sub(t).multiplyScalar(n / d).add(t); }
   zoomAt(x, y) { const p = this.onPlane(x, y, 0), o = this.cam.position.clone().sub(this.ctl.target); if (o.length() < 9) return this.fit(); this.ctl.target.set(p.x, 0, p.z); this.cam.position.copy(this.ctl.target).add(o.setLength(6.5)); }
@@ -172,7 +186,7 @@ class Bench {
     if (!this.bb) return; const B = this.bb, c = B.getCenter(new THREE.Vector3()), s = B.getSize(new THREE.Vector3()), t = Math.tan(this.cam.fov * Math.PI / 360), w = Math.max(8, s.x + .6), h = Math.max(5, s.z + (this.pp.r && this.pp.b ? .8 : 1.9) + Math.max(0, s.y - 1.6) * .9), el = this.cam.aspect < 1.15 ? 1.22 : 1.02;
     const d = Math.max(w / 2 / t / this.cam.aspect + h * .22, (h * Math.sin(el) + 1) / 2 / t + .6); const z0 = c.z + .35 - Math.max(0, s.y - 1.6) * .45; this.ctl.target.set(c.x, 0, z0); this.cam.position.set(c.x, Math.sin(el) * d, z0 + Math.cos(el) * d); this.ctl.update();
   }
-  size() { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; const f = Math.abs((this.cam.aspect || 1) - w / h) > .15; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (f) this.fit(); }
+  size() { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; const f = Math.abs((this.cam.aspect || 1) - w / h) > .15; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = 1; if (f) this.fit(); }
 
   // щупи
   probes() {
@@ -181,7 +195,7 @@ class Bench {
   }
   parkPos(k) { const B = this.bb; return new THREE.Vector3((B ? (B.min.x + B.max.x) / 2 : 0) + (k === 'r' ? -.35 : .35), .06, Math.min(4.5, (B ? B.max.z : 3) + 1.15)); }
   setProbe(k, node, pos) {
-    this.pp[k] = node; const g = this.pr[k], i = node && this.pinInfo(node), p = pos || (i ? i.pos.clone() : this.parkPos(k)); g.position.copy(p); const cp = this.pw[k]; if (cp) { this.s.remove(cp); cp.geometry.dispose(); }
+    this.pp[k] = node; const g = this.pr[k], i = node && this.pinInfo(node), p = pos || (i ? i.pos.clone() : this.parkPos(k)); g.position.copy(p); const cp = this.pw[k]; this.touch(); if (cp) { this.s.remove(cp); this.free(cp); }
     const top = new THREE.Vector3(0, 1.1, 0).applyEuler(g.rotation).add(p), z = Math.max(4.6, p.z + 1.5), end = new THREE.Vector3((k === 'r' ? 1.5 : 2) + this.ctl.target.x, .05, z);
     const cv = new THREE.CubicBezierCurve3(top, top.clone().add(new THREE.Vector3(0, .9, .3)), end.clone().add(new THREE.Vector3(-.3, 1, -1.2)), end); this.pw[k] = this.mesh(new THREE.TubeGeometry(cv, 30, .03, 6), this.mat(k === 'r' ? '#c8102e' : '#1b1d20', .5)); this.s.add(this.pw[k]);
   }
@@ -218,11 +232,11 @@ class Bench {
     this.aim(x, y); const W = this.ray.intersectObjects(Object.values(this.wires).map(o => o.hit), false)[0], C = this.ray.intersectObjects(Object.values(this.items).map(i => i.g), true).find(h => h.object.type === 'Mesh' && !(h.object.material.depthWrite === false));
     if (W && (!C || W.distance < C.distance + .35)) return { wire: W.object.userData.w }; if (C) { let o = C.object; while (!o.userData.c) o = o.parent; return { comp: o.userData.c }; } return null;
   }
-  ghost(a, b) { if (this.gh) { this.s.remove(this.gh); this.gh.geometry.dispose(); this.gh = null; } if (a) { this.gh = this.mesh(new THREE.TubeGeometry(this.curve(a, b, .3), 30, .045, 6), this.mat(this.color || '#c8102e', .4, 0, { transparent: true, opacity: .75 })); this.s.add(this.gh); } }
-  ring(k, pos, col) { let r = this['ring' + k]; if (!r) { r = this['ring' + k] = new THREE.Mesh(new THREE.TorusGeometry(.17, .025, 8, 30), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, toneMapped: false })); r.rotation.x = Math.PI / 2; r.renderOrder = 9; this.s.add(r); } r.visible = !!pos; if (pos) { r.position.copy(pos); r.material.color.set(col); } }
+  ghost(a, b) { this.dirty = 1; if (this.gh) { this.s.remove(this.gh); this.free(this.gh); this.gh = null; } if (a) { this.gh = this.mesh(new THREE.TubeGeometry(this.curve(a, b, .3), 30, .045, 6), this.mat(this.color || '#c8102e', .4, 0, { transparent: true, opacity: .75 })); this.s.add(this.gh); } }
+  ring(k, pos, col) { this.dirty = 1; let r = this['ring' + k]; if (!r) { r = this['ring' + k] = new THREE.Mesh(new THREE.TorusGeometry(.17, .025, 8, 30), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, toneMapped: false })); r.rotation.x = Math.PI / 2; r.renderOrder = 9; this.s.add(r); } r.visible = !!pos; if (pos) { r.position.copy(pos); r.material.color.set(col); } }
   hover(n) { this.ring('h', n && this.pinInfo(n)?.pos, '#ffffff'); if (n !== this.hn) { this.hn = n; this.on.hover?.(n); } }
   pend(n) { this.ring('p', n && this.pinInfo(n)?.pos, '#ffd400'); }
-  sel(o) { this.so = o; if (this.bh) { this.s.remove(this.bh); this.bh = null; } if (o?.comp && this.items[o.comp.id]) { const it = this.items[o.comp.id], P = Object.values(o.comp.P), b = new THREE.Box3(); it.g.children.forEach(k => { if (k.type === 'Mesh' && k.material.depthWrite !== false && k.visible) b.expandByObject(k); }); this.bh = new THREE.Box3Helper(b.expandByScalar(.04), '#ffd400'); this.s.add(this.bh); } }
+  sel(o) { this.dirty = 1; this.so = o; if (this.bh) { this.s.remove(this.bh); this.free(this.bh); this.bh = null; } if (o?.comp && this.items[o.comp.id]) { const it = this.items[o.comp.id], P = Object.values(o.comp.P), b = new THREE.Box3(); it.g.children.forEach(k => { if (k.type === 'Mesh' && k.material.depthWrite !== false && k.visible) b.expandByObject(k); }); this.bh = new THREE.Box3Helper(b.expandByScalar(.04), '#ffd400'); this.s.add(this.bh); } }
 
   // дим, іскри, потік струму
   fx() {
@@ -230,13 +244,25 @@ class Bench {
     this.glow = rad('rgba(255,255,255,1)', 'rgba(255,255,255,.32)'); const st = rad('rgba(255,255,255,.55)', 'rgba(255,255,255,.22)');
     this.smokes = Array.from({ length: 70 }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, color: '#5b5f64', transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; this.s.add(sp); return { sp, l: 0, v: new THREE.Vector3() }; });
     this.sparks = Array.from({ length: 60 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(.022, 5, 4), new THREE.MeshBasicMaterial({ color: '#ffd27a', toneMapped: false })); m.visible = false; this.s.add(m); return { m, l: 0, v: new THREE.Vector3() }; });
-    this.flash = new THREE.PointLight('#bcd4ff', 0, 7, 1.5); this.s.add(this.flash);
+    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: '#bcd4ff', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false })); this.flash.scale.setScalar(5); this.flash.visible = false; this.s.add(this.flash);
     this.fl = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 12, 9), new THREE.MeshBasicMaterial({ color: '#fff36b', toneMapped: false }), 600); this.fl.frustumCulled = false; this.fl.count = 0; this.s.add(this.fl);
   }
   puff(p, dark) { const s = this.smokes.find(s => s.l <= 0); if (!s) return; s.l = 1; s.sp.visible = true; s.sp.material.color.set(dark ? '#33363a' : '#8d9298'); s.sp.position.copy(p); s.v.set((Math.random() - .5) * .3, .8 + Math.random() * .5, (Math.random() - .5) * .3); }
-  spark(p, n = 24) { let k = 0; for (const s of this.sparks) if (s.l <= 0 && k++ < n) { s.l = .5 + Math.random() * .5; s.m.visible = true; s.m.position.copy(p); s.v.set((Math.random() - .5) * 4, 1 + Math.random() * 3.4, (Math.random() - .5) * 4); } this.flash.position.copy(p).add(new THREE.Vector3(0, .5, 0)); this.flash.intensity = 7; }
-  frame(dt, xray) {
-    if (this.gh || (this.sh = (this.sh || 0) + 1) % 6 === 0) this.r.shadowMap.needsUpdate = true;
+  spark(p, n = 24) { let k = 0; for (const s of this.sparks) if (s.l <= 0 && k++ < n) { s.l = .5 + Math.random() * .5; s.m.visible = true; s.m.position.copy(p); s.v.set((Math.random() - .5) * 4, 1 + Math.random() * 3.4, (Math.random() - .5) * 4); } this.flash.position.copy(p).add(new THREE.Vector3(0, .5, 0)); this.flash.material.opacity = 1; this.flash.visible = true; }
+  // підпис видимого стану: коли він той самий, кадр не малюємо
+  sign() {
+    let s = '', live = 0; const c = this.c;
+    for (const k of Object.values(c.comps)) { s += (k.on ? 1 : 0) + (k.off ? 2 : 0) + (k.pull ? 4 : 0) + (k.charger ? 8 : 0) + (k.fault || '') + (k.st || '') + (k.A || '') + (k.alive ? 'a' : '') + (k.ignBus ? 'i' : '') + (this.busOn?.[k.id] ? 'n' : ''); if (k.type === 'lamp') s += Math.round(k.b * 25); if (k.tl) s += Math.round((k.tl.b || 0) * 25); if (k.type === 'heater') s += Math.round(k.I || 0); if (k.rpm > .02 || k.type === 'fan' && k.w > .02 || k.type === 'alternator' && k.run) live = 1; }
+    for (const w of Object.values(c.wires)) { if (w.T > 90) live = 1; s += w.st[0]; } return [s, live];
+  }
+  frame(dt, xray, force) {
+    const now = performance.now(), gap = now - (this.last || 0), [sg, live] = this.sign(); if (sg !== this.sg) { this.sg = sg; this.until = now + 700; this.shade = 1; }
+    const moved = this.ctl.update(), q = this.ctl.target; q.x = Math.max(-7, Math.min(7, q.x)); q.z = Math.max(-4.5, Math.min(4.5, q.z));
+    const flow = xray && Object.values(this.c.wires).some(w => Math.abs(w.I) > .003), fx = this.flash.visible || this.smokes.some(s => s.l > 0) || this.sparks.some(s => s.l > 0), busy = live || flow || fx || xray !== this.xr || now < (this.until || 0) || Object.values(this.items).some(i => i.sweep);
+    if (!force) { if (!moved && !this.dirty && !busy) { this.last = 0; return false; } if (gap < (moved || this.dirty ? [30, 14, 0][this.q] : 31)) return false; }
+    if (this.last && gap < 400) dt = gap / 1000; // повільна відеокарта: якщо кадри довгі, знижуємо якість
+    if (this.last && gap < 1000) { this.slow = gap > 48 ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 14 && this.auto !== false && this.q > 0) this.quality(this.q - 1); }
+    this.last = now; this.dirty = 0; this.xr = xray; if (this.shade && this.sun.castShadow && now - (this.shAt || 0) > 140) { this.r.shadowMap.needsUpdate = true; this.shade = 0; this.shAt = now; } else if (this.shade && this.sun.castShadow) this.dirty = 1;
     const c = this.c; for (const it of Object.values(this.items)) it.up(dt);
     const M4 = new THREE.Matrix4(); let n = 0;
     for (const o of Object.values(this.wires)) {
@@ -248,7 +274,7 @@ class Bench {
     this.fl.count = n; this.fl.instanceMatrix.needsUpdate = true;
     for (const s of this.smokes) if (s.l > 0) { s.l -= dt * .55; s.sp.position.addScaledVector(s.v, dt); s.sp.scale.setScalar(.35 + (1 - s.l) * 1.5); s.sp.material.opacity = Math.max(0, s.l) * .75; if (s.l <= 0) s.sp.visible = false; }
     for (const s of this.sparks) if (s.l > 0) { s.l -= dt; s.v.y -= 9 * dt; s.m.position.addScaledVector(s.v, dt); if (s.m.position.y < .02) { s.m.position.y = .02; s.v.y *= -.4; } if (s.l <= 0) s.m.visible = false; }
-    this.flash.intensity *= Math.pow(.0005, dt); this.ctl.update(); const q = this.ctl.target; q.x = Math.max(-7, Math.min(7, q.x)); q.z = Math.max(-4.5, Math.min(4.5, q.z));
-    this.r.render(this.s, this.cam);
+    if (this.flash.visible) { this.flash.material.opacity *= Math.pow(.0005, dt); if (this.flash.material.opacity < .01) this.flash.visible = false; }
+    this.r.render(this.s, this.cam); return true;
   }
 }
