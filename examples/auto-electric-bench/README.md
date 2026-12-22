@@ -17,3 +17,5 @@ Serve the folder over HTTP and open `index.html`. Fuse timing was fitted to the 
 
 
 Inside a claude.ai artifact the page stores data under `data/users/<id>/`: `progress`, `state` (autosave), `summary` (weak topics, start here), `note` (a message from the tutor, shown in the menu: `{text, levels, at}`) and `lists/attempts/<id>` (one document per attempt). Outside an artifact it uses localStorage and the copyable report.
+
+Start-up: the menu opens first, then `Bench.prepare` compiles shaders one material kind at a time. The lightest level uses Phong materials and no environment map, because physically based shaders compile slowly on old integrated graphics and in Safari. If a start never finished, the next one uses a simpler mode.

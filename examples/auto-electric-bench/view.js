@@ -1,38 +1,51 @@
 // 3D-вигляд стенда на Three.js. Нічого не знає про завдання: показує коло й повідомляє про дотики.
 THREE.ColorManagement.legacyMode = false;
 class Bench {
-  constructor(host, on) {
+  constructor(host, on, opt = {}) {
     this.host = host; this.on = on; this.ls = innerWidth < 700 ? 1.35 : 1; this.items = {}; this.wires = {}; this.parts = []; this.anim = 0; this.tapAt = -1e4;
-    const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
+    const r = this.r = new THREE.WebGLRenderer({ antialias: !opt.safe, preserveDrawingBuffer: false }); r.debug.checkShaderErrors = false;
+    const g = this.guess(), q = opt.q ?? g; this.safe = !!opt.safe; this.lite = this.safe || q === 0; // легкі матеріали: прості шейдери, які стара графіка збирає швидко
+    r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; on.lost?.(); }); r.domElement.addEventListener('webglcontextrestored', () => { this.lost = false; this.touch(); on.back?.(); });
     r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .95;
     r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFSoftShadowMap; 
     host.prepend(r.domElement); r.domElement.setAttribute('aria-label', '3D-стенд'); r.domElement.style.touchAction = 'none';
     const s = this.s = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(36, 1, .1, 120);
-    const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new THREE.RoomEnvironment(), .04).texture;
+    if (!this.lite) { const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new THREE.RoomEnvironment(), .04).texture; pm.dispose(); }
     this.sun = new THREE.DirectionalLight('#fff4e2', 1.9); this.sun.position.set(-5, 11, 4); this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, { left: -8, right: 8, top: 6, bottom: -6, near: 1, far: 26 }); this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .02;
-    s.add(this.sun, this.amb = new THREE.HemisphereLight('#dbeaff', '#39506b', .25));
+    s.add(this.sun, this.amb = new THREE.HemisphereLight('#dbeaff', '#39506b', this.lite ? .75 : .25));
     this.ctl = new THREE.OrbitControls(this.cam, r.domElement);
     Object.assign(this.ctl, { minPolarAngle: .05, maxPolarAngle: 1.3, minAzimuthAngle: -1.2, maxAzimuthAngle: 1.2, minDistance: 3, maxDistance: 34, enableDamping: true, screenSpacePanning: false, touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE } });
     this.ray = new THREE.Raycaster(); this.world = new THREE.Group(); s.add(this.world);
-    this.dirty = 1; this.quality(this.guess()); this.table(); this.fx(); this.probes(); this.bind();
+    this.dirty = 1; this.quality(this.safe ? 0 : q); this.table(); this.fx(); this.probes(); this.bind();
     new ResizeObserver(() => this.size()).observe(host); this.size();
   }
   // Якість: 2 гарна, 1 середня, 0 легка. Слабкі відеокарти починають з легкої, далі автомат знижує сам.
   guess() {
     const gl = this.r.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'), n = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    const touch = matchMedia('(pointer: coarse)').matches;
+    this.gpu = n.replace(/^ANGLE \((.*)\)$/, '$1').slice(0, 70); const touch = matchMedia('(pointer: coarse)').matches;
     if (/intel|swiftshader|llvmpipe|software|basic render/i.test(n)) return 0; if (touch) return 2;
-    if ((navigator.hardwareConcurrency || 4) <= 4) return 0; // Safari на Mac ховає назву: «Apple GPU» буває й на Intel
+    if ((navigator.hardwareConcurrency || 4) <= 4 || /apple gpu/i.test(n)) return 0; // Safari на Mac ховає назву: «Apple GPU» буває й на Intel
     return /apple m\d|nvidia|geforce|radeon|amd/i.test(n) ? 2 : 1;
   }
+  // Перший показ частинами: кожен вид матеріалу окремим кадром, щоб сторінка не застигала, поки відеокарта збирає шейдери
+  async prepare(step) {
+    this.hold = true; const M = [], seen = new Set(), one = []; this.s.updateMatrixWorld(true); this.ctl.update();
+    this.s.traverseVisible(o => { if (!o.material || o.material.visible === false) return; M.push(o); const m = o.material, k = [m.type, !!m.map, m.transparent, m.toneMapped, m.side, m.flatShading, !!o.isInstancedMesh, o.receiveShadow, m.vertexColors].join(); if (!seen.has(k)) { seen.add(k); one.push(o); } });
+    const mask = M.map(o => o.layers.mask); M.forEach(o => o.layers.set(1));
+    try { for (let i = 0; i < one.length && !this.lost; i++) { step?.(i + 1, one.length); await new Promise(r => setTimeout(r, 16)); one[i].layers.set(0); this.r.render(this.s, this.cam); this.r.getContext().getError(); one[i].layers.set(1); } }
+    finally { M.forEach((o, i) => o.layers.mask = mask[i]); this.hold = false; this.touch(); }
+  }
   quality(q) {
-    this.q = q; this.slow = 0; this.r.setPixelRatio(Math.min(devicePixelRatio, [1, 1.25, innerWidth < 700 ? 1.75 : 2][q])); const sh = q > 0;
+    this.q = q; this.slow = 0; this.r.setPixelRatio(Math.min(devicePixelRatio, [this.safe ? .75 : 1, 1.25, innerWidth < 700 ? 1.75 : 2][q])); const sh = q > 0;
     if (this.sun.castShadow !== sh) { this.sun.castShadow = sh; this.s.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } this.touch(); this.size();
   }
   touch() { this.dirty = 1; this.shade = 1; } // щось змінилось: перемалювати стіл і тіні
   P(x, y, h = 0) { return new THREE.Vector3((x - 600) / 100, h, (y - 360) / 100); }
-  mat(c, rough = .6, metal = 0, o) { return new THREE.MeshStandardMaterial({ envMapIntensity: metal > .5 ? .8 : .42, color: c, roughness: rough, metalness: metal, ...o }); }
+  mat(c, rough = .6, metal = 0, o) {
+    if (this.lite) return new THREE.MeshPhongMaterial({ color: c, specular: metal > .5 ? '#8d9298' : '#26292c', shininess: 8 + (1 - rough) * 70, ...o });
+    return new THREE.MeshStandardMaterial({ envMapIntensity: metal > .5 ? .8 : .42, color: c, roughness: rough, metalness: metal, ...o });
+  }
   mesh(g, m, x = 0, y = 0, z = 0, sh = true) { const k = new THREE.Mesh(g, m); k.position.set(x, y, z); k.castShadow = k.receiveShadow = sh; return k; }
   // скруглена коробка
   box(w, h, d, m, r = .06) {
@@ -281,6 +294,7 @@ class Bench {
     for (const w of Object.values(c.wires)) { if (w.T > 90) live = 1; s += w.st[0]; } return [s, live];
   }
   frame(dt, xray, force) {
+    if (this.hold || this.lost) return false;
     const now = performance.now(), gap = now - (this.last || 0), [sg, live] = this.sign(); if (sg !== this.sg) { this.sg = sg; this.until = now + 700; this.shade = 1; }
     const moved = this.ctl.update(), q = this.ctl.target; q.x = Math.max(-7, Math.min(7, q.x)); q.z = Math.max(-4.5, Math.min(4.5, q.z));
     const flow = xray && Object.values(this.c.wires).some(w => Math.abs(w.I) > .003), fx = this.flash.visible || this.smokes.some(s => s.l > 0) || this.sparks.some(s => s.l > 0), busy = live || flow || fx || xray !== this.xr || now < (this.until || 0) || Object.values(this.items).some(i => i.sweep);
