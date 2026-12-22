@@ -5,10 +5,15 @@ const SCHEMES = {
   light: { h: 7, tr: [
     { x: 0, it: ['0,75 ro', ['fuse', 'F2', 'F2 5 А'], '0,75 ge', ['switch', 'SW', 'Перемикач'], '0,75 ws', ['coil', 'K1', 'K1: 86–85'], '0,75 br'], end: 'G1' },
     { x: 1.35, it: ['2,5 ro', ['fuse', 'F1', 'F1 15 А'], '2,5 ro', ['contact', 'K1', 'K1: 30–87'], '2,5 gn', ['dot', 'X1', 'X1'], '1,5 gn', ['lamp', 'EL', 'Ліва фара'], '1,5 br'], end: 'GL' },
-    { x: 2.7, from: 5, it: ['1,5 gn', ['lamp', 'ER', 'Права фара'], '1,5 br'], end: 'GR' }], links: [[0, 1, 5, 3]] },
+    { x: 2.7, from: 5, it: ['1,5 gn', ['lamp', 'ER', 'Права фара'], '1,5 br'], end: 'GR' }], links: [['0K1', '1K1']] },
   leak: { tr: ['A', 'B', 'C', 'D'].map((k, i) => ({ x: i, it: ['1,5 ro', ['fuse', 'F' + k, 'F' + (i + 1)], '0,75 ro', ['box', 'M' + k, ['Медіа', 'Комфорт', 'Трекер', 'Клімат'][i]], '0,75 br'], end: 'G1' })) },
   crank: { tr: [{ x: 0, it: ['2,5 ro', ['switch', 'K', 'Кнопка'], '2,5 ge', ['box', 'S', '50 втягувальне'], '25 sw'], end: 'GE' }, { x: 1.4, it: ['25 ro', ['motor', 'S', 'Стартер 30–31'], '25 sw'], end: 'GE' }] },
   charge: { tr: [{ x: 0, it: ['25 ro', ['gen', 'GEN', 'Генератор B+'], '25 br'], end: 'G1' }, { x: 1.4, it: ['2,5 ro', ['fuse', 'F1', 'F1 30 А'], '2,5 ro', ['heat', 'H', 'Обігрів скла'], '2,5 br'], end: 'G2' }] },
+  fan: { tr: [{ x: 0, it: ['0,75 ro', ['fuse', 'F4', 'F4 5 А'], '0,75 ge', ['switch', 'S1', 'S1 термо'], '0,75 ws', ['coil', 'K2', 'K2: 86–85'], '0,75 br'], end: 'G1' }, { x: 1.4, it: ['2,5 ro', ['fuse', 'F3', 'F3 20 А'], '2,5 ro', ['contact', 'K2', 'K2: 30–87'], '2,5 gn', ['motor', 'V7', 'V7 вентилятор'], '2,5 br'], end: 'G2' }], links: [['0K2', '1K2']] },
+  ntc: { top: '5 В усередині блока двигуна', tr: [{ x: 0, it: ['0,35 li', ['res', 'ECU', '2,2 кОм, у блоці'], '0,35 ge', ['ntc', 'T1', 'Датчик t° (1–2)'], '0,35 br'], end: 'ECU' }], note: 'Блок міряє напругу в точці між двома резисторами, на жовтому дроті. Унизу контакт GND блока, усередині він іде на масу.' },
+  five: { top: '5 В з блока двигуна', tr: [{ x: 0, it: ['0,35 li', ['pot', 'PA', 'Датчик педалі'], '0,35 br'], end: 'ECU' }, { x: 1.4, it: ['0,35 li', ['pot', 'PB', 'Датчик тиску'], '0,35 br'], end: 'ECU' }], note: 'Стрілка на резисторі це повзунок: з нього сигнал S1 (жовтий) і S2 (зелений) іде на входи блока. Живлення 5 В і маса в обох датчиків спільні.' },
+  led: { tr: [{ x: 0, it: ['0,35 ro', ['res', 'R3', 'Резистор (порахуй)'], '0,35 ge', ['led', 'D', 'Світлодіод A–K'], '0,35 br'], end: 'bat' }] },
+  mos: { tr: [{ x: 0, it: ['0,75 ro', ['switch', 'SW', 'Кнопка'], '0,75 ws', ['res', 'R1', 'R1 1 кОм'], '0,75 ws', ['res', 'R2', 'R2 10 кОм'], '0,75 br'], end: 'G1' }, { x: 1.5, it: ['1,5 ro', ['fuse', 'F1', 'F1 5 А'], '1,5 ro', ['lamp', 'L', 'Лампа'], '1,5 gn', ['mos', 'Q1', 'Q1: D–S'], '1,5 br'], end: 'G1' }], links: [['0R2', '1Q1', -40]], note: 'Пунктир веде від точки між R1 і R2 на затвор G.' },
   can: { bus: 1, tr: [['M19', '19 Шлюз', 'F1', '0,75', 'G1'], ['M09', '09 BCM', 'F2', '1,5', 'G1'], ['M17', '17 Панель', 'F3', '0,75', 'G2'], ['M5F', '5F Медіа', 'F4', '1,5', 'G2']].map(([m, t, f, s, g], i) => ({ x: i, it: [s + ' ro', ['fuse', f, f], s + ' ro', ['box', m, t], s + ' br'], end: g })) },
 };
 function drawScheme(k) {
@@ -27,15 +32,18 @@ function drawScheme(k) {
       if (ty === 'lamp') g = ln(x, y, x, b) + `<circle cx="${x}" cy="${m}" r="18" ${st}/>` + ln(x - 12.7, m - 12.7, x + 12.7, m + 12.7, I, 2.5) + ln(x + 12.7, m - 12.7, x - 12.7, m + 12.7, I, 2.5);
       if (ty === 'motor' || ty === 'gen') g = ln(x, y, x, b) + `<circle cx="${x}" cy="${m}" r="20" ${st}/>` + T(x, m + 7, ty === 'gen' ? 'G' : 'M', 'text-anchor="middle" font-size="21" font-weight="700"');
       if (ty === 'heat') g = ln(x, y, x, b) + `<rect x="${x - 11}" y="${m - 21}" width="22" height="42" ${st}/>` + [-9, 0, 9].map(q => ln(x - 11, m + q, x + 11, m + q, I, 2)).join('');
+      if (ty === 'res' || ty === 'ntc' || ty === 'pot') g = ln(x, y, x, b) + `<rect x="${x - 9}" y="${m - 20}" width="18" height="40" ${st}/>` + (ty === 'ntc' ? ln(x - 18, m + 16, x + 18, m - 16, I, 2) + T(x - 34, m + 24, 't°') : ty === 'pot' ? `<path d="M${x - 34} ${m}H${x - 11}M${x - 18} ${m - 6}L${x - 10} ${m}L${x - 18} ${m + 6}" fill="none" stroke="${I}" stroke-width="2.5"/>` : '');
+      if (ty === 'led') g = ln(x, y, x, b) + `<path d="M${x - 15} ${m - 12}H${x + 15}L${x} ${m + 12}ZM${x - 15} ${m + 12}H${x + 15}" ${st}/><path d="M${x - 20} ${m - 4}l-12 8m2 -7l-2 7l7 1" fill="none" stroke="${I}" stroke-width="2"/>`;
+      if (ty === 'mos') g = ln(x, y, x, m - 14) + ln(x, m + 14, x, b) + ln(x - 14, m - 18, x - 14, m + 18, I, 3) + ln(x - 14, m - 14, x, m - 14) + ln(x - 14, m + 14, x, m + 14) + ln(x - 21, m - 14, x - 21, m + 14) + ln(x - 38, m, x - 21, m);
       if (ty === 'box') g = ln(x, y, x, b) + `<rect x="${x - 22}" y="${m - 20}" width="44" height="40" ${st}/>`;
       if (ty === 'dot') g = ln(x, y, x, b, COLR.gn[0], 3.5) + `<circle cx="${x}" cy="${m}" r="6" fill="${I}"/>`;
       s += `<g data-id="${id}" role="button" tabindex="0"><rect x="${x - 30}" y="${y}" width="${CW - 14}" height="${RH}" fill="transparent"/>${g}${ty === 'dot' ? T(x - 32, m - 8, lab, 'class="el"') : T(x + 27, m + (ty === 'coil' ? 22 : 5), lab, 'class="el"')}</g>`; y = b;
     });
     s += ln(x, y, x, max + 14, COLR.br[0], 3.5) + ln(x - 13, max + 14, x + 13, max + 14, 'var(--ink)', 3) + T(x + 18, max + 20, '31', 'class="wl"');
   });
-  const R = X(D.tr[D.tr.length - 1]); s = ln(24, top, Math.max(...D.tr.filter(t => !t.from).map(X)) + 20, top, COLR.ro[0], 5) + T(24, top - 12, '30: постійний плюс, 12 В', 'class="el"') + s;
-  let H = max + 40; if (D.links) { const a = pos['0K1'], b = pos['1K1']; s += `<path d="M${a[0] + 20} ${a[1] - 7}H${a[0] + 118}V${b[1]}H${b[0] - 10}" fill="none" stroke="var(--dim)" stroke-width="2" stroke-dasharray="6 5"/>`; }
+  const R = X(D.tr[D.tr.length - 1]); s = ln(24, top, Math.max(...D.tr.filter(t => !t.from).map(X)) + 20, top, COLR.ro[0], 5) + T(24, top - 12, D.top || '30: постійний плюс, 12 В', 'class="el"') + s;
+  let H = max + 40; for (const [p, q, up = -7] of D.links || []) { const a = pos[p], b = pos[q]; s += `<path d="M${a[0] + (up < -20 ? 2 : 20)} ${a[1] + up}H${a[0] + 118}V${b[1]}H${b[0] - (up < -20 ? 38 : 10)}" fill="none" stroke="var(--dim)" stroke-width="2" stroke-dasharray="6 5"/>`; }
   if (D.bus) { for (const [n, c, dy] of [['CAN-H', 'or', 0], ['CAN-L', 'li', 26]]) { const y = max + 62 + dy; s += ln(48, y, R + 60, y, COLR[c][0], 4) + T(R + 66, y + 5, n, 'class="wl"'); D.tr.forEach(t => { s += `<circle cx="${X(t) - (dy ? 8 : 16)}" cy="${y}" r="4.5" fill="${COLR[c][0]}"/>` + ln(X(t) - (dy ? 8 : 16), y, X(t) - (dy ? 8 : 16), max - RH * .8 - RH / 2 + 20, COLR[c][0], 2); }); } H = max + 150; s += T(48, max + 118, 'По 120 Ω усередині блоків 19 і 5F', 'class="wl"'); }
   const used = [...new Set(D.tr.flatMap(t => t.it.filter(e => typeof e === 'string').map(e => e.split(' ')[1])))];
-  return `<div class="scroll"><svg class="sch" viewBox="0 0 ${R + 130} ${H}" style="min-width:${D.tr.length > 3 ? 520 : 0}px">${s}</svg></div><p>${used.map(c => `<b>${c}</b> ${COLR[c][1]}`).join(', ')}. Число перед кольором це товщина дроту в мм². Натисни на деталь, і вона підсвітиться на столі.</p>`;
+  return `<div class="scroll"><svg class="sch" viewBox="0 0 ${R + 130} ${H}" style="min-width:${D.tr.length > 3 ? 520 : 0}px">${s}</svg></div>${D.note ? `<p>${D.note}</p>` : ''}<p>${used.map(c => `<b>${c}</b> ${COLR[c][1]}`).join(', ')}. Число перед кольором це товщина дроту в мм². Натисни на деталь, і вона підсвітиться на столі.</p>`;
 }

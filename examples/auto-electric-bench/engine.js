@@ -19,15 +19,25 @@ const PINS = {
   alternator: { B: [36, -4, 'u', 'B+'], 31: [98, -4, 'u', '31'] },
   bar: { 1: [22, 34, 'd', ''], 2: [62, 34, 'd', ''], 3: [102, 34, 'd', ''], 4: [142, 34, 'd', ''], 5: [182, 34, 'd', ''] },
   splice: { 1: [0, 26, 'l', ''], 2: [54, 12, 'r', ''], 3: [54, 42, 'r', ''] },
+  res: { a: [-6, 22, 'l', ''], b: [126, 22, 'r', ''] },
+  diode: { A: [-6, 22, 'l', 'A'], K: [126, 22, 'r', 'K'] },
+  led: { A: [-6, 40, 'l', 'A'], K: [96, 40, 'r', 'K'] },
+  ntc: { 1: [-6, 24, 'l', '1'], 2: [-6, 72, 'l', '2'] },
+  pot: { 1: [-6, 10, 'l', '5V'], 2: [-6, 50, 'l', 'S'], 3: [-6, 90, 'l', 'GND'] },
+  mos: { G: [-6, 50, 'l', 'G'], D: [106, 14, 'r', 'D'], S: [106, 86, 'r', 'S'] },
+  ecu: { 30: [24, 128, 'd', '30'], 31: [60, 128, 'd', '31'], '5V': [96, 128, 'd', '5V'], S: [132, 128, 'd', 'S'], GS: [168, 128, 'd', 'GND'] },
   module: { 30: [24, 128, 'd', '30'], 15: [56, 128, 'd', '15'], 31: [88, 128, 'd', '31'], H: [120, 128, 'd', 'H'], L: [152, 128, 'd', 'L'] },
 };
 const pinsOf = c => {
   let p = PINS[c.type];
   if (c.plain) return { 30: p[30], 31: p[31] };
+  if (c.type === 'ecu' && c.two) p = { ...p, S: [132, 128, 'd', 'S1'], S2: [168, 128, 'd', 'S2'], GS: [204, 128, 'd', 'GND'] };
   if (c.type === 'module' && c.out) p = { ...p, [c.out]: [178, 128, 'd', c.out] };
   if (c.type === 'bar' && c.up) p = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, [v[0], 0, 'u', v[3]]]));
   return p;
 };
+// Термодатчик NTC: 2,5 кОм при 25 °C, гарячий має менший опір
+const ntcR = t => 2500 * Math.exp(3500 * (1 / (t + 273) - 1 / 298)), ntcT = r => 1 / (Math.log(r / 2500) / 3500 + 1 / 298) - 273;
 const fuseR = a => FUSE_R[a] || .077 / a;
 
 class Circuit {
@@ -43,6 +53,7 @@ class Circuit {
     if (c.type === 'fuse') { c.A = c.A || 10; c.A0 = c.A; c.st = c.st || 'ok'; c.h = 0; c.peak = 0; }
     if (c.type === 'battery') c.E = c.E || 12.65;
     if (c.type === 'module') { c.outOn = false; }
+    if (c.type === 'diode') c.vf = .65; if (c.type === 'led') c.vf = 2; if (c.type === 'relay' && c.diode) c.fd = { vf: .7 }; if (c.type === 'mos') c.vg = 0;
     c.P = pinsOf(c); this.comps[c.id] = c; return c;
   }
   wire(a, b, o = {}) {
@@ -54,6 +65,7 @@ class Circuit {
 
   // Список елементів {a,b,g,i,o}: струм a→b = g(Va−Vb) − i
   elements() {
+    const D = (a, b, d, r, o) => E.push(d.don ? { a, b, g: 1 / r, i: d.vf / r, o, d } : { a, b, g: 1e-7, i: 0, o, d }); // діод: поріг vf і малий опір, коли відкритий
     const E = [], R = (a, b, r, o) => E.push({ a, b, g: 1 / r, i: 0, o }), S = (p, n, v, r, o) => E.push({ a: p, b: n, g: 1 / r, i: v / r, o });
     for (const w of Object.values(this.wires)) {
       const a = this.node(w, 'a'), b = this.node(w, 'b');
@@ -75,13 +87,20 @@ class Circuit {
         case 'switch': if (c.on && c.fault !== 'dead') R(p('1'), p('2'), .004, c); break;
         case 'fuse': if (c.st === 'ok') R(p('a'), p('b'), fuseR(c.A), c); else if (c.st === 'test') R(p('a'), p('b'), this.lampR(c.tl), c); break;
         case 'relay':
-          if (c.fault !== 'coil') R(p('86'), p('85'), 85, c);
+          if (c.fault !== 'coil') R(p('86'), p('85'), 85, c); if (c.fd) D(p('85'), p('86'), c.fd, .02);
           if (c.pull) { if (c.fault !== 'contact') R(p('30'), p('87'), .003, { con: c }); } else R(p('30'), p('87a'), .003, { con: c });
           break;
         case 'starter': R(p('50'), p('31'), 1.2, { sol: c }); if (c.run) R(p('30'), p('31'), .062, c); break;
         case 'alternator': if (c.run) S(p('B'), p('31'), 14.4, .01, c); break;
         case 'bar': for (const k in c.P) R(p(k), c.id + '.hub', .0004); break;
         case 'splice': for (const k in c.P) R(p(k), c.id + '.hub', .0004); break;
+        case 'res': if (c.fault !== 'dead') R(p('a'), p('b'), c.R, c); break;
+        case 'diode': if (c.fault === 'short') R(p('A'), p('K'), .3, c); else if (c.fault !== 'dead') D(p('A'), p('K'), c, .03, c); break;
+        case 'led': if (c.fault !== 'dead') D(p('A'), p('K'), c, 8, c); break;
+        case 'ntc': if (c.fault === 'short') R(p('1'), p('2'), 1, c); else if (c.fault !== 'dead') R(p('1'), p('2'), ntcR(c.tC), c); break;
+        case 'pot': if (c.fault === 'short') R(p('1'), p('3'), .5, c); else R(p('1'), p('3'), 5000, c); R(p('1'), p('2'), 60 + 5000 * (1 - c.pos)); R(p('2'), p('3'), 60 + 5000 * c.pos); break;
+        case 'mos': S(p('G'), p('S'), c.vg, 1e7); if (c.vg > 2.5) R(p('D'), p('S'), .03, c); break; // затвор тримає заряд, доки його не розрядять
+        case 'ecu': R(p('30'), p('31'), 150, c); R(p('GS'), p('31'), .05); R(p('S'), p('31'), 2e5); if (c.two) R(p('S2'), p('31'), 2e5); if (c.alive) { S(p('5V'), p('31'), 5, 12); if (!c.two) R(p('5V'), p('S'), 2200); } break;
         case 'module': {
           R(p('30'), p('31'), c.leak ? 12.6 / c.leak : c.writing ? 3 : c.alive ? 70 : 2500, c);
           R(p('15'), p('31'), 3000);
@@ -92,7 +111,7 @@ class Circuit {
             S(p('H'), p('31'), 2.5, 25e3); S(p('L'), p('31'), 2.5, 25e3);
             if (!this.busDead && this.talkers > 1 && this.on && this.on[c.id]) E.push({ a: p('H'), b: p('L'), g: .0025 / this.talkers, i: .0058 / this.talkers }); // передавач не дає понад ~2 В
           }
-          if (c.out && c.outOn && c.alive && !c.outTrip) R(p('30'), p(c.out), .012, { fet: c });
+          if (c.out && c.outOn && c.alive && !c.outTrip && c.fault !== 'out') R(p('30'), p(c.out), .012, { fet: c });
         }
       }
     }
@@ -119,6 +138,14 @@ class Circuit {
     this.isl = s => ix.has(s) ? f(ix.get(s)) : -1;
     return V;
   }
+  // діоди вмикаються й вимикаються, доки їхній стан не зійдеться з напругою
+  settle(edit) {
+    let E, V; for (let k = 0; k < 10; k++) {
+      E = this.elements(); edit?.(E); V = this.solve(E); let ch = false;
+      for (const e of E) if (e.d) { const u = V[e.a] - V[e.b], on = e.d.don ? e.g * u - e.i > -1e-9 : u > e.d.vf + 1e-6; if (on !== !!e.d.don) { e.d.don = on; ch = true; } }
+      if (!ch) break;
+    } return [E, V];
+  }
   // група вузлів, з'єднаних майже накоротко (для перевірки шини)
   reach(E, s) {
     const seen = new Set([s]); let grow = true;
@@ -135,13 +162,14 @@ class Circuit {
   v(a, b) { return (this.V[a] || 0) - (b ? this.V[b] || 0 : 0); }
 
   step(dt) {
-    this.t += dt; const m = this.meter, E = this.elements();
+    this.t += dt; const m = this.meter;
+    const [E, V] = this.settle(E => {
     if (m.r && m.b && m.r !== m.b) {
       if (m.mode === 'V' && m.jack === 'V') E.push({ a: m.r, b: m.b, g: 1e-7, i: 0 });
       // червоний провід у гнізді 10A: між щупами шунт, хоч би що показував перемикач
       if (m.jack === 'A' && m.fuse) E.push({ a: m.r, b: m.b, g: 1 / .012, i: 0, o: { meter: 1 } });
     }
-    const V = this.V = this.solve(E); m.I = 0;
+    }); this.V = V; m.I = 0;
     for (const w of Object.values(this.wires)) w.I = 0;
     for (const c of Object.values(this.comps)) c.I = 0;
     for (const e of E) {
@@ -171,6 +199,9 @@ class Circuit {
         if (c.st === 'ok') { const I = Math.abs(c.I); c.peak = Math.max(c.peak * .98, I); c.h += ((I / c.A) ** 2 / 1.44 - c.h) * dt / FUSE_TAU; if (c.h > 1) { c.st = 'blown'; c.h = 0; this.emit('fuse', { c, I: c.peak }); } }
       }
       if (c.type === 'relay') { const u = c.off || c.fault === 'coil' ? 0 : Math.abs(this.v(p('86'), p('85'))), was = c.pull; c.pull = was ? u > 3.5 : u > 7.5; if (was !== c.pull && !!was !== !!c.pull) this.emit('relay', { c }); }
+      if (c.type === 'led') { const i = c.fault === 'dead' ? 0 : Math.max(0, c.I); c.b = Math.min(1.4, i / .018); c.hot = i > .045 ? (c.hot || 0) + dt : 0; if (c.hot > .12) { c.fault = 'dead'; c.hot = 0; this.emit('leddead', { c, I: i }); } }
+      if (c.type === 'mos') c.vg = c.off ? 0 : Math.max(-15, Math.min(15, this.v(p('G'), p('S'))));
+      if (c.type === 'ecu') { c.alive = !c.off && this.v(p('30'), p('31')) > 7; c.vs = this.v(p('S'), p('31')); if (c.two) c.vs2 = this.v(p('S2'), p('31')); }
       if (c.type === 'starter') { const u = this.v(p('50'), p('31')), was = c.run; c.run = was ? u > 4 : u > 7; c.rpm = (c.rpm || 0) + ((c.run ? Math.max(0, this.v(p('30'), p('31')) - 3.2) / 6.6 : 0) - (c.rpm || 0)) * dt * 5; if (!!was !== !!c.run) this.emit('starter', { c }); }
       if (c.type === 'module') {
         const u = c.off ? 0 : this.v(p('30'), p('31')); c.u = u; const was = c.alive; c.alive = c.fault !== 'bricked' && u > (was ? 7.5 : 9);
@@ -191,20 +222,31 @@ class Circuit {
     const on = {}; for (const c of Object.values(this.comps)) if (c.type === 'module') on[c.id] = !!c.alive && !c.off && (c.gw || !dead && H.has(c.id + '.H') && L.has(c.id + '.L'));
     this.on = on; return { dead, on, gw: g };
   }
+  see(c) { // що блок керування думає про датчики
+    if (!c.alive) return 'Блок без живлення.'; const f = v => v.toFixed(2).replace('.', ',') + ' В';
+    if (c.two) return [['Педаль', c.vs], ['Тиск', c.vs2]].map(([n, v]) => `${n}: ${f(v)}, ${v < .25 ? 'немає сигналу' : v > 4.8 ? 'завелика напруга' : 'сигнал є'}`).join('. ') + '.';
+    const v = c.vs; return `На вході ${f(v)}. Блок думає: ${v > 4.85 ? '−40 °C (схоже на обрив)' : v < .12 ? 'понад 140 °C (схоже на коротке)' : Math.round(ntcT(2200 * v / (5 - v))) + ' °C'}.`;
+  }
   read() { // показ мультиметра
     const m = this.meter;
     if (m.mode === 'off') return { t: '' };
     if (m.mode === 'clamp') { const w = this.wires[m.clamp]; return w ? { v: Math.abs(w.I), u: 'A' } : { t: '----', u: 'A' }; }
-    if (m.mode === 'A' ? m.jack !== 'A' : m.jack === 'A') return m.mode === 'ohm' ? { t: 'OL', u: 'Ω', jack: 1 } : { v: 0, u: m.mode, jack: 1 };
-    if (!m.r || !m.b) return m.mode === 'ohm' ? { t: 'OL', u: 'Ω' } : { v: 0, u: m.mode, idle: 1 };
+    if (m.mode === 'A' ? m.jack !== 'A' : m.jack === 'A') return m.mode === 'ohm' || m.mode === 'dio' ? { t: 'OL', u: m.mode === 'ohm' ? 'Ω' : 'V', jack: 1 } : { v: 0, u: m.mode, jack: 1 };
+    if (!m.r || !m.b) return m.mode === 'ohm' || m.mode === 'dio' ? { t: 'OL', u: m.mode === 'ohm' ? 'Ω' : 'V' } : { v: 0, u: m.mode, idle: 1 };
     if (m.mode === 'V') return { v: this.v(m.r, m.b), u: 'V' };
     if (m.mode === 'A') return m.fuse ? { v: m.I, u: 'A' } : { t: 'FUSE', u: 'A' };
-    if (m.r === m.b) return { v: 0, u: 'Ω' };
+    if (m.r === m.b) return { v: 0, u: m.mode === 'dio' ? 'V' : 'Ω' };
     const E = this.elements(), V0 = this.solve(E), u0 = this.isl(m.r) === this.isl(m.b) && this.isl(m.r) >= 0 ? V0[m.r] - V0[m.b] : 0;
-    if (Math.abs(u0) > .03) return { t: 'LIVE', u: 'Ω', live: u0 };
-    for (const e of E) e.i = 0; E.push({ a: m.r, b: m.b, g: 1e-8, i: 1e-3 });
+    if (Math.abs(u0) > .03) return { t: 'LIVE', u: m.mode === 'dio' ? 'V' : 'Ω', live: u0 };
+    if (m.mode === 'dio') return this.dio();
+    for (const e of E) { e.i = 0; if (e.d) e.g = 1e-9; } E.push({ a: m.r, b: m.b, g: 1e-8, i: 1e-3 });
     const V = this.solve(E), r = (V[m.r] - V[m.b]) / 1e-3;
     return r > 4e7 ? { t: 'OL', u: 'Ω' } : { v: r, u: 'Ω' };
   }
+  dio() { // перевірка діода: прилад подає 3 В через 2 кОм і показує падіння напруги
+    const m = this.meter, L = this.elements().filter(e => e.d).map(e => [e.d, e.d.don]); L.forEach(x => { x[0].don = false; });
+    const [, V] = this.settle(E => { for (const e of E) if (!e.d) e.i = 0; E.push({ a: m.r, b: m.b, g: 1 / 2000, i: 3 / 2000 }); }); L.forEach(([d, o]) => { d.don = o; });
+    const v = V[m.r] - V[m.b]; return v > 2.7 ? { t: 'OL', u: 'V' } : { v, u: 'V' };
+  }
 }
-if (typeof module !== 'undefined') module.exports = { Circuit, PINS, pinsOf, fuseR };
+if (typeof module !== 'undefined') module.exports = { Circuit, ntcR, ntcT, PINS, pinsOf, fuseR };

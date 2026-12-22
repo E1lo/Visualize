@@ -76,13 +76,13 @@ class Bench {
 
   build(c) {
     const g = new THREE.Group(), px = v => v / 100, M = this, add = (...a) => { g.add(...a); return a[0]; }; g.position.copy(this.P(c.x, c.y)); g.userData.c = c;
-    const PH = { battery: 1.12, gnd: .24, lamp: .2, heater: .16, fan: .2, switch: .2, fuse: .16, relay: .2, starter: 1, alternator: .95, bar: .2, splice: .16, module: .16 };
+    const PH = { battery: 1.12, gnd: .24, lamp: .2, heater: .16, fan: .2, switch: .2, fuse: .16, relay: .2, starter: 1, alternator: .95, bar: .2, splice: .16, module: .16, res: .16, diode: .16, led: .16, ntc: .16, pot: .16, mos: .16, ecu: .16 };
     const it = { g, c, up: () => { } }; let label = [.0, 1], lw = 2.2, nameY = null, nm = c.name;
     const pinH = PH[c.type]; it.pins = {};
     for (const [k, p] of Object.entries(c.P)) {
       const post = add(M.cyl(.075, pinH > .5 ? .2 : pinH, M.metal(p[3] === '+' || p[3] === 'B+' || p[3] === '30' ? '#e4a08e' : '#d8dce1'), .06)); post.position.set(px(p[0]), pinH > .5 ? pinH - .1 : pinH / 2, px(p[1]));
       it.pins[k] = { pos: g.position.clone().add(new THREE.Vector3(px(p[0]), pinH, px(p[1]))), dir: p[2] };
-      if (p[3] && c.type !== 'battery') { const mod = c.type === 'module', t = add(M.text(p[3], mod ? .19 : .25, '#fff', 800)); const off = { l: [-t.w - .1, -.36], r: [.1, -.36], u: [-t.w / 2, -.36], d: [-t.w / 2, .1] }[p[2]]; if (mod) { t.position.set(px(p[0]) - t.w / 2, .215, 1.0); it.tags = [...it.tags || [], t]; } else if (pinH > .5) t.position.set(px(p[0]) - t.w / 2, .01, -.4); else t.position.set(px(p[0]) + off[0], .012, px(p[1]) + off[1]); }
+      if (p[3] && c.type !== 'battery') { const mod = c.type === 'module' || c.type === 'ecu', t = add(M.text(p[3], mod ? .19 : .25, '#fff', 800)); const off = { l: [-t.w - .1, -.36], r: [.1, -.36], u: [-t.w / 2, -.36], d: [-t.w / 2, .1] }[p[2]]; if (mod) { t.position.set(px(p[0]) - t.w / 2, .215, 1.0); it.tags = [...it.tags || [], t]; } else if (pinH > .5) t.position.set(px(p[0]) - t.w / 2, .01, -.4); else t.position.set(px(p[0]) + off[0], .012, px(p[1]) + off[1]); }
     }
     switch (c.type) {
       case 'battery': {
@@ -147,6 +147,31 @@ class Bench {
       }
       case 'bar': { const b = add(M.box(2.04, .1, .3, M.metal('#d08a55', .3))); b.position.set(1.02, .02, .17); const q = add(M.box(2.2, .05, .4, M.mat('#1d2126'))); q.position.set(1.02, 0, .17); nameY = c.up ? .46 : -.36; lw = 4; break; }
       case 'splice': { const b = add(M.box(.5, .16, .5, M.mat('#2a2f35', .5))); b.position.set(.27, 0, .27); nameY = .62; break; }
+      case 'res': case 'diode': {
+        const b = add(M.box(1, .06, .44, M.mat('#1d2126'))); b.position.set(.6, 0, .22); const dk = c.type === 'diode', k = add(M.cyl(.13, .62, M.mat(dk ? '#23272c' : '#d9b98a', .45), .13, 20)); k.rotation.z = Math.PI / 2; k.position.set(.6, .24, .22);
+        const wr = add(M.cyl(.025, 1.2, M.metal(), .025, 8)); wr.rotation.z = Math.PI / 2; wr.position.set(.6, .2, .22);
+        const D = ['#15181b', '#7b4a2b', '#c8102e', '#ec6a16', '#f3c40f', '#2f9e55', '#2a63d4', '#7a4bb0', '#8b939c', '#ffffff'], s = String(c.R || 0), B = dk ? [['#e8ecef', .82]] : [[D[+s[0]], .42], [D[+s[1] || 0], .52], [D[Math.max(0, s.length - 2)], .62], ['#c9a24a', .8]];
+        for (const [col, x] of B) { const q = add(M.cyl(.137, dk ? .08 : .05, M.mat(col, .4), .137, 20)); q.rotation.z = Math.PI / 2; q.position.set(x, .24, .22); } nameY = .56; lw = 2.6; break;
+      }
+      case 'led': {
+        const b = add(M.box(.7, .1, .6, M.mat('#1d2126'))); b.position.set(.45, 0, .4); const m = M.mat('#d3202f', .2, 0, { emissive: '#ff2414', emissiveIntensity: 0, transparent: true, opacity: .85 }), d = add(M.mesh(new THREE.CapsuleGeometry(.17, .2, 6, 18), m, .45, .34, .4));
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.glow, color: '#ff4a36', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false })); halo.position.set(.45, .5, .4); add(halo);
+        it.up = () => { const q = c.fault === 'dead' ? 0 : c.b || 0; m.color.set(c.fault === 'dead' ? '#3a2522' : '#d3202f'); m.emissiveIntensity = q * 3; halo.material.opacity = Math.min(1, q); halo.scale.setScalar(.4 + q * 1.4); halo.visible = q > .01; }; nameY = .86; break;
+      }
+      case 'ntc': {
+        const b = add(M.box(.7, .34, .8, M.mat('#2a2f35', .5))); b.position.set(.4, 0, .48); const h = add(M.cyl(.26, .2, M.metal('#c9a24a', .35), .26, 6)); h.rotation.z = Math.PI / 2; h.position.set(.86, .24, .48); const t = add(M.cyl(.13, .6, M.metal('#d8b765', .3), .1)); t.rotation.z = -Math.PI / 2; t.position.set(1.24, .24, .48); it.up = () => { b.position.x = c.off ? .16 : .4; }; nameY = 1.06; break;
+      }
+      case 'pot': {
+        const b = add(M.box(1.1, .3, 1.16, M.mat('#2a2f35', .5), .14)); b.position.set(.62, 0, .5); const k = add(M.cyl(.3, .14, M.metal('#aab1b8', .35))); k.position.set(.62, .37, .5); const a = add(M.box(.12, .08, .5, M.mat('#f2b705', .4))); a.position.set(.62, .44, .5); a.rotation.y = 1.2 - (c.pos || 0) * 2.4; const p = add(M.box(.2, .22, 1.1, M.mat('#15181b'))); it.up = () => { p.position.set(c.off ? -.2 : .06, 0, .5); }; nameY = 1.24; break;
+      }
+      case 'mos': {
+        const b = add(M.box(.9, .06, 1.1, M.mat('#1d2126'))); b.position.set(.5, 0, .5); const k = add(M.box(.62, .22, .5, M.mat('#15181b', .35))); k.position.set(.5, .1, .56); const t = add(M.box(.62, .06, .4, M.metal('#cfd4d9', .3))); t.position.set(.5, .1, .2); const h = add(M.cyl(.08, .01, M.mat('#1d2126'))); h.position.set(.5, .165, .16);
+        const led = add(M.mesh(new THREE.SphereGeometry(.045), M.mat('#222', .4, 0, { emissive: '#35ff6a', emissiveIntensity: 0 }), .72, .33, .7)); it.up = () => { led.material.emissiveIntensity = c.vg > 2.5 ? 2.2 : 0; }; nameY = 1.12; break;
+      }
+      case 'ecu': {
+        const wd = c.two ? 2.3 : 1.95, b = add(M.box(wd, .34, 1, M.metal('#8f98a1', .42))); b.position.set(wd / 2, 0, .48); for (let i = 0; i < 7; i++) { const f = add(M.mesh(new THREE.BoxGeometry(wd - .3, .05, .05), M.metal('#a9b1b9'), wd / 2, .36, .1 + i * .06)); } const cn = add(M.box(wd - .06, .2, .26, M.mat('#15181b'))); cn.position.set(wd / 2, 0, 1.12);
+        const st = add(M.text(c.name, .24, '#fff', 800)); st.position.set(.12, .37, .6); const led = add(M.mesh(new THREE.SphereGeometry(.055), M.mat('#333', .4, 0, { emissive: '#35ff6a', emissiveIntensity: 0 }), wd - .2, .36, .8)); it.up = () => { led.material.emissiveIntensity = c.alive ? 2.2 : 0; cn.position.z = c.off ? 1.36 : 1.12; it.tags.forEach(t => { t.position.z = c.off ? 1.24 : 1.0; }); }; nm = ''; break;
+      }
       case 'module': {
         const wd = c.out ? 2.1 : 1.76, b = add(M.box(wd, .3, 1, M.metal('#aeb6be', .42))); b.position.set(wd / 2, 0, .48); const cn = add(M.box(wd - .06, .2, .26, M.mat('#15181b'))); cn.position.set(wd / 2, 0, 1.12); it.w = wd;
         const st = add(M.plane(wd - .2, .92, M.tex(wd - .2, .92, (x, w, h) => { x.fillStyle = '#f5f6f7'; x.fillRect(0, 0, w, h); x.fillStyle = '#15181b'; let y = .2; if (c.addr) { x.font = '800 .42px "Fira Sans Condensed",sans-serif'; x.fillText(c.addr, .08, .4); y = .56; } x.font = '700 .165px "Fira Sans Condensed",sans-serif'; let L = ''; for (const q of (c.name).split(' ')) { if (x.measureText(L + q).width > w - .2) { x.fillText(L, .08, y); y += .18; L = ''; } L += q + ' '; } x.fillText(L, .08, y); }), { toneMapped: true, transparent: false, color: '#dfe3e6' })); st.position.set(wd / 2, .306, .47); nm = '';
@@ -178,7 +203,7 @@ class Bench {
   load(c, def) {
     for (const id in this.wires) this.dropWire(id); for (const id in this.items) { const g = this.items[id].g; this.world.remove(g); this.free(g); } this.items = {}; this.c = c; this.smokes.forEach(s => { s.l = 0; s.sp.visible = false; });
     this.printMat(def.car); for (const k of Object.values(c.comps)) this.build(k); for (const w of Object.values(c.wires)) this.drawWire(w);
-    const B = this.bb = new THREE.Box3(); for (const it of Object.values(this.items)) B.expandByObject(it.g); for (const o of Object.values(this.wires)) B.expandByObject(o.g); this.fit(); this.sel(null); this.touch(); this.hn = null;
+    const B = this.bb = new THREE.Box3(); for (const it of Object.values(this.items)) B.expandByObject(it.g); for (const o of Object.values(this.wires)) B.expandByObject(o.g); if (!def.keepCam) this.fit(); this.sel(null); this.touch(); this.hn = null;
   }
   zoom(k) { const c = this.cam.position, t = this.ctl.target, d = c.distanceTo(t), n = Math.max(3.2, Math.min(34, d * k)); c.sub(t).multiplyScalar(n / d).add(t); }
   zoomAt(x, y) { const p = this.onPlane(x, y, 0), o = this.cam.position.clone().sub(this.ctl.target); if (o.length() < 9) return this.fit(); this.ctl.target.set(p.x, 0, p.z); this.cam.position.copy(this.ctl.target).add(o.setLength(6.5)); }
@@ -207,18 +232,18 @@ class Bench {
     el.addEventListener('pointerdown', e => {
       if (d) { if (d.kind !== 'bg') this.cancel(d); d = null; this.ctl.enabled = true; return; } if (e.button) return; const [x, y] = xy(e), lim = e.pointerType === 'mouse' ? 17 : 26; d = { x, y, kind: 'bg', id: e.pointerId, lim };
       for (const k of ['r', 'b']) { const g = this.pr[k], a = this.scr(new THREE.Vector3(0, .75, 0).applyEuler(g.rotation).add(g.position)); if (Math.hypot(a[0] - x, a[1] - y) < lim) { d.kind = 'probe'; d.k = k; } }
-      if (d.kind === 'bg') { const n = near(x, y, lim); if (n) { d.kind = 'pin'; d.n = n; } }
-      if (d.kind !== 'bg') { this.ctl.enabled = false; el.setPointerCapture(e.pointerId); }
+      if (d.kind === 'bg') { const n = near(x, y, lim); if (n) { d.kind = 'pin'; d.n = n; } } d.sel = this.tool === 'mouse' && d.kind === 'pin' && d.n[0] !== '~'; // мишею клему вибирають, а не тягнуть
+      if (d.kind !== 'bg' && !d.sel) { this.ctl.enabled = false; el.setPointerCapture(e.pointerId); }
     }, true);
     el.addEventListener('pointermove', e => {
-      const [x, y] = xy(e); if (!d) { if (e.pointerType === 'mouse') { const n = near(x, y, 17); this.hover(n); el.style.cursor = n ? 'crosshair' : ''; } return; } if (e.pointerId !== d.id) return;
-      if (!d.mv && Math.hypot(x - d.x, y - d.y) > 7) d.mv = true; if (!d.mv || d.kind === 'bg') return;
+      const [x, y] = xy(e); if (!d) { if (e.pointerType === 'mouse') { const n = near(x, y, 17); this.hover(n); el.style.cursor = n ? this.tool === 'mouse' ? 'pointer' : 'crosshair' : ''; } return; } if (e.pointerId !== d.id) return;
+      if (!d.mv && Math.hypot(x - d.x, y - d.y) > 7) d.mv = true; if (!d.mv || d.kind === 'bg' || d.sel) return;
       const n = near(x, y, d.lim * 1.3, d.n); this.hover(n); d.to = n; const p = n ? this.pinInfo(n).pos : this.onPlane(x, y, d.kind === 'probe' ? .05 : .3);
       if (d.kind === 'probe') this.setProbe(d.k, null, p.clone()); else { const a = this.pinInfo(d.n); this.ghost(a, { pos: p, dir: n ? this.pinInfo(n).dir : 'n' }); }
     });
     const up = e => {
       if (!d || e.pointerId !== d.id) return; const q = d; d = null; if (e.pointerType !== 'mouse') this.tapAt = performance.now(); this.ctl.enabled = true; this.ghost(null); this.hover(null);
-      if (q.kind === 'probe') { if (q.mv) this.on.probe(q.k, q.to || null); return; } if (q.mv) { if (q.kind === 'pin') q.to && this.on.link(q.n, q.to); return; }
+      if (q.kind === 'probe') { if (q.mv) { this.on.probe(q.k, q.to || null); return; } const n = near(q.x, q.y, q.lim); q.kind = n ? 'pin' : 'bg'; q.n = n; } if (q.mv) { if (q.kind === 'pin' && !q.sel) q.to && this.on.link(q.n, q.to); return; }
       if (e.type === 'pointercancel') return; if (q.kind === 'pin') { const L = q.lim > 20 ? this.nodes().map(([n, p]) => { const s = this.scr(p); return [n, Math.hypot(s[0] - q.x, s[1] - q.y)]; }).filter(a => a[1] < 27).sort((a, b) => a[1] - b[1]) : []; if (L.length > 1 && L[1][1] - L[0][1] < 11) return this.on.choose(L.slice(0, 6).map(a => a[0])); return this.on.pin(q.n); } const h = this.hit(q.x, q.y), now = performance.now(); if (!h && this.lt && now - this.lt < 350) { this.lt = 0; this.zoomAt(q.x, q.y); return; } this.lt = h ? 0 : now; this.on.pick(h);
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -252,7 +277,7 @@ class Bench {
   // підпис видимого стану: коли він той самий, кадр не малюємо
   sign() {
     let s = '', live = 0; const c = this.c;
-    for (const k of Object.values(c.comps)) { s += (k.on ? 1 : 0) + (k.off ? 2 : 0) + (k.pull ? 4 : 0) + (k.charger ? 8 : 0) + (k.fault || '') + (k.st || '') + (k.A || '') + (k.alive ? 'a' : '') + (k.ignBus ? 'i' : '') + (this.busOn?.[k.id] ? 'n' : ''); if (k.type === 'lamp') s += Math.round(k.b * 25); if (k.tl) s += Math.round((k.tl.b || 0) * 25); if (k.type === 'heater') s += Math.round(k.I || 0); if (k.rpm > .02 || k.type === 'fan' && k.w > .02 || k.type === 'alternator' && k.run) live = 1; }
+    for (const k of Object.values(c.comps)) { s += (k.on ? 1 : 0) + (k.off ? 2 : 0) + (k.pull ? 4 : 0) + (k.charger ? 8 : 0) + (k.fault || '') + (k.st || '') + (k.A || '') + (k.alive ? 'a' : '') + (k.ignBus ? 'i' : '') + (this.busOn?.[k.id] ? 'n' : ''); if (k.type === 'lamp') s += Math.round(k.b * 25); if (k.tl) s += Math.round((k.tl.b || 0) * 25); if (k.type === 'led') s += Math.round((k.b || 0) * 25); if (k.type === 'mos') s += k.vg > 2.5 ? 'g' : ''; if (k.type === 'heater') s += Math.round(k.I || 0); if (k.rpm > .02 || k.type === 'fan' && k.w > .02 || k.type === 'alternator' && k.run) live = 1; }
     for (const w of Object.values(c.wires)) { if (w.T > 90) live = 1; s += w.st[0]; } return [s, live];
   }
   frame(dt, xray, force) {
