@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Octavia A8 зсередини</title>
+<meta name="claude:search" content="Інтерактивна 3D-модель Škoda Octavia A8 (NX, від 2020 року) українською з озвучкою. Можна крутити машину, відкривати капот і двері, розібрати її на вузли та побачити електрику: блоки керування, шини CAN, LIN і сім сценаріїв, як-от запуск, поворотник, стоп-сигнали й кодування. Interactive 3D car anatomy and wiring explorer, exploded view, CAN bus trainer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f6f2,#15191b);--ink:light-dark(#12181b,#eef1f1);--mute:light-dark(#566066,#a3adb1);--line:light-dark(#d8d5cc,#2d3539);--soft:light-dark(#ebe8df,#20272a);--act:light-dark(#17608c,#6bb8e6);--on:light-dark(#fff,#08141b);--warn:light-dark(#fff0d9,#33270f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Onest,"Segoe UI",Roboto,Arial,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 392px;overflow:hidden}
+#view{position:relative;overflow:hidden;background:light-dark(#dedbd3,#15191b)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;height:100%;overflow:hidden}
+header{padding:20px 22px 0}
+h1{font-size:27px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+h2{font-size:19px;line-height:1.25;margin:0 0 6px;font-weight:650}
+p{margin:0 0 12px}.m{color:var(--mute);font-size:14.5px}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:none;border-radius:9px;padding:8px 14px;cursor:pointer;text-align:left}
+button:hover{border-color:var(--act)}button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+button[aria-pressed=true],.go{background:var(--act);color:var(--on);border-color:var(--act)}
+.tabs{display:flex;gap:4px;margin:16px 0 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-radius:0;padding:8px 10px 10px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--act)}
+#panel{flex:1;overflow-y:auto;padding:18px 22px 28px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.list{display:grid;gap:0;margin:0 0 18px;border-top:1px solid var(--line)}
+.list button{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 8px;display:flex;gap:10px;align-items:center;font-weight:500}
+.list button:hover{background:var(--soft)}.list button[aria-pressed=true]{background:var(--act);color:var(--on)}
+.code{flex:none;width:52px;font-weight:700;font-size:14.5px}.addr{margin-left:auto;font-size:13.5px;opacity:.75;white-space:nowrap}
+.sw{width:44px;height:44px;border-radius:50%;padding:0;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--act);background:var(--c)}.sw{background:var(--c)}
+.bus{flex:none;width:26px;height:6px;border-radius:3px;background:var(--c);box-shadow:0 0 0 1px light-dark(#0004,#fff2)}
+.list button.off{opacity:.45}
+input[type=range]{width:100%;height:44px;accent-color:var(--act);margin:0}
+input[type=search]{width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:8px 12px;margin:0 0 10px}
+.card{background:var(--soft);border-radius:11px;padding:15px 16px;margin:0 0 18px}.card p:last-child{margin:0}
+.warn{background:var(--warn)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;font-size:14.5px}dt{color:var(--mute)}dd{margin:0}
+#cap{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(660px,calc(100% - 32px));background:#0b1216ee;color:#f2f5f5;border-radius:13px;padding:14px 16px 12px;font-size:16.5px;line-height:1.42}
+#cap[hidden]{display:none}
+.ctl{display:flex;gap:7px;align-items:center;margin-top:10px}.ctl button{border-color:#ffffff40;padding:6px 13px;font-size:15px}.ctl span{margin-left:auto;font-size:14px;color:#b9c4c8;font-variant-numeric:tabular-nums}
+.ctl .go{background:#6bb8e6;color:#08141b;border-color:#6bb8e6}
+#tools{position:absolute;top:14px;left:14px;display:flex;gap:7px;flex-wrap:wrap;right:14px}
+#tools button{background:#0b1216d9;color:#f2f5f5;border-color:#ffffff2e;padding:6px 13px;font-size:14.5px}
+#tags span{position:absolute;left:0;top:0;padding:2px 8px;border-radius:6px;background:#0b1216e6;color:#fff;font-weight:650;font-size:13.5px;white-space:nowrap;pointer-events:none}
+#tags .hot{background:#fff;color:#0b1216}
+#tip{position:absolute;padding:5px 10px;border-radius:7px;background:#fff;color:#0b1216;font-size:14px;font-weight:600;pointer-events:none;white-space:nowrap}
+#load{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;text-align:center;padding:20px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}details{border-top:1px solid var(--line)}details a{color:var(--act)}details li{margin-bottom:6px}
+ul{padding-left:18px;margin:0 0 12px;font-size:14.5px}
+@media(max-width:860px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:54% minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}header{padding:12px 16px 0}h1{font-size:21px}.tabs{margin-top:6px}#panel{padding:14px 16px 24px}#cap{bottom:8px;font-size:14.5px;padding:10px 12px;width:calc(100% - 16px);line-height:1.35}.ctl{margin-top:7px}#tools{top:8px;left:8px;right:8px}#tools button{padding:5px 11px}}
+@media(max-width:860px) and (orientation:landscape){body{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="view">
+  <canvas id="gl" tabindex="0" aria-label="Тривимірна модель Škoda Octavia. Крути мишею або пальцем, наближай коліщатком."></canvas>
+  <div id="load">Збираю машину…</div>
+  <div id="tags" aria-hidden="true"></div><div id="tip" hidden></div>
+  <div id="tools"><button id="reset">Повернути вигляд</button><button id="sound" aria-pressed="true">Озвучка</button></div>
+  <div id="cap" hidden><div id="captext" aria-live="polite"></div><div class="ctl"><button id="prev">Назад</button><button id="play" class="go">Пауза</button><button id="next">Далі</button><button id="stop">Закрити</button><span id="count"></span></div></div>
+</div>
+<aside>
+  <header><h1>Octavia A8 зсередини</h1>
+    <div class="tabs" role="tablist"><button role="tab" data-m="out">Зовні</button><button role="tab" data-m="parts">З чого складається</button><button role="tab" data-m="elec">Електрика</button></div></header>
+  <div id="panel" role="tabpanel"></div>
+</aside>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
