@@ -5,7 +5,7 @@ const W = (id, a, b, c, mm, o) => ({ id, a, b, c, mm, h: 1, ...o });
 const patch = (d, list, p) => { for (const [id, o] of Object.entries(p || {})) Object.assign(d[list].find(x => x.id === id), o); };
 
 function boardLight(p = {}) {
-  const d = { car: 1, comps: [
+  const d = { car: 1, sch: 'light', comps: [
     { id: 'bat', type: 'battery', x: 20, y: 520, name: 'Акумулятор' },
     { id: 'b30', type: 'bar', x: 60, y: 60, name: 'Клема 30: постійний плюс' },
     { id: 'F1', type: 'fuse', A: 15, x: 330, y: 90, name: 'F1: силове коло фар' },
@@ -33,7 +33,7 @@ function boardLight(p = {}) {
 const COD = { M09: '3A0F2C8841A05510', M17: '270C00048F', M5F: '02730401FF00' };
 function boardCan(p = {}) {
   const mod = (id, x, addr, name, o) => ({ id, type: 'module', x, y: 60, addr, name, pn: 'СТЕНД-' + addr + '-B', coding: COD[id] || '', ...o });
-  const d = { comps: [
+  const d = { sch: 'can', comps: [
     mod('M19', 230, '19', 'Шлюз (Gateway)', { gw: 1, term: 1, coding: '34000E' }),
     mod('M09', 470, '09', 'Центральна електроніка (BCM)', { out: 'BR', adapt: { blink: 3 } }),
     mod('M17', 710, '17', 'Панель приладів', { gauge: 1 }), mod('M5F', 950, '5F', 'Мультимедіа', { term: 1 }),
@@ -108,7 +108,7 @@ const LEVELS = [
   { id: 'relay', ch: 1, t: 'Збери схему з реле', en: 'Relay 30 / 85 / 86 / 87',
     story: 'Дві фари H7 по 55 Вт і маленька кнопка в салоні, яка витримує лише 1 А. Акумулятор 12,6 В, двигун стоїть. ' + COLD + ' Кнопка має керувати фарами через реле.',
     how: 'Реле це вимикач, який натискає електромагніт. Котушка 85–86 бере близько 0,15 А, а контакти 30–87 пропускають великий струм фар.',
-    board: () => ({ comps: boardLight({ comps: { SW: { on: false } } }).comps, wires: boardLight().wires.filter(w => ['w0', 'w1', 'w11', 'w12'].includes(w.id)) }),
+    board: () => ({ sch: 'light', comps: boardLight({ comps: { SW: { on: false } } }).comps, wires: boardLight().wires.filter(w => ['w0', 'w1', 'w11', 'w12'].includes(w.id)) }),
     goals: [{ t: 'Реле клацає від перемикача', ok: S => S.ev('relay') && S.c.comps.SW.on && S.c.comps.K1.pull && Math.abs(S.c.comps.SW.I) > .05 }, { t: 'Обидві фари горять на повну', ok: S => S.good('EL') && S.good('ER') }, { t: 'Через перемикач іде менше 1 А', ok: S => S.good('EL') && S.c.comps.SW.on && Math.abs(S.c.comps.SW.I) < 1 && Math.abs(S.c.comps.SW.I) > .05 }, { t: 'Обидва кола захищені запобіжниками F1 і F2', ok: S => S.good('EL') && Math.abs(S.c.comps.F1.I) > 7 && Math.abs(S.c.comps.F2.I) > .05 }],
     hints: ['Керування: клема 30 → F2 → перемикач → 86, а 85 → маса.', 'Сила: клема 30 → F1 → контакт 30 реле, контакт 87 → X1 → обидві фари (дріт 1,5 або 2,5 мм²).', '87a не чіпай: це контакт, замкнений, коли реле ВИМКНЕНЕ.'],
     quiz: { q: 'Реле клацнуло, але фари не горять. Де шукати насамперед?', a: ['У силовому колі: 30, 87, F1, маса фар', 'У перемикачі в салоні', 'У котушці 85–86'], r: 0, why: 'Клацання доводить, що коло керування живе: F2, перемикач, котушка і її маса справні. Половину схеми вже виключено.' } },
@@ -143,7 +143,7 @@ const LEVELS = [
   { id: 'leak', ch: 2, t: 'Акумулятор сідає за ніч', en: 'Parasitic draw',
     story: 'Акумулятор новий, 12,6 В. За дві ночі сідає в нуль. Машина закрита 40 хвилин тому, ключ далеко, усі блоки вже мали заснути. Місяць тому інший сервіс ставив трекер. ' + COLD,
     how: 'Зніми мінусовий дріт з акумулятора і встав амперметр у розрив. Норма струму сну до 0,05 А (50 мА). Потім по черзі виймай запобіжники й дивись, коли струм упаде.',
-    board: () => ({ comps: [{ id: 'bat', type: 'battery', x: 20, y: 500, name: 'Акумулятор' }, { id: 'G0', type: 'gnd', x: 320, y: 600, name: 'Маса АКБ' }, { id: 'b30', type: 'bar', x: 60, y: 330, up: 1, name: 'Клема 30: постійний плюс' },
+    board: () => ({ sch: 'leak', comps: [{ id: 'bat', type: 'battery', x: 20, y: 500, name: 'Акумулятор' }, { id: 'G0', type: 'gnd', x: 320, y: 600, name: 'Маса АКБ' }, { id: 'b30', type: 'bar', x: 60, y: 330, up: 1, name: 'Клема 30: постійний плюс' },
       ...[['A', 'Мультимедіа', .012, 15], ['B', 'Комфорт, замки', .008, 15], ['C', 'Трекер (доустановлений)', .38, 5], ['D', 'Клімат', .006, 10]].flatMap(([k, name, leak, A], i) => [{ id: 'F' + k, type: 'fuse', A, x: 330 + i * 225, y: 320, name: 'F' + (i + 1) }, { id: 'M' + k, type: 'module', leak, plain: 1, x: 290 + i * 225, y: 60, name, w: 0 }]), { id: 'G1', type: 'gnd', x: 700, y: 560, name: 'Маса блоків' }],
       wires: [W('w0', 'bat.n', 'G0.m', BLK, 25, { len: .5 }), W('w1', 'bat.p', 'b30.1', RED, 6), ...['A', 'B', 'C', 'D'].flatMap((k, i) => [W('p' + k, 'b30.' + (i + 2), 'F' + k + '.b', RED, 1.5), W('q' + k, 'F' + k + '.a', 'M' + k + '.30', RED, .75), W('g' + k, 'M' + k + '.31', 'G1.m', BRN, .75)])] }),
     goals: [{ t: 'Встав амперметр у розрив мінуса і побач завеликий струм', ok: S => S.mode === 'A' && Math.abs(S.m.v) > .2 && Math.abs(S.m.v) < 1 }, { t: 'Знайди винуватця: струм упав нижче 0,05 А', ok: S => S.done(0) && S.mode === 'A' && !S.m.idle && Math.abs(S.m.v) > .001 && Math.abs(S.m.v) < .05 }, { t: 'Прибери причину, поверни мінус на акумулятор, F1, F2 і F4 на місці', ok: S => S.done(1) && S.lo('bat.n', 'GND') && !S.meterIn() && ['FA', 'FB', 'FD'].every(k => S.c.comps[k].st === 'ok') && (S.c.comps.MC.off || S.c.comps.FC.st !== 'ok' || !S.c.comps.MC.leak || S.c.comps.MC.leak < .05) }],
@@ -152,7 +152,7 @@ const LEVELS = [
   { id: 'crank', ch: 2, t: 'Стартер ледве крутить', en: 'Voltage drop under load',
     story: 'Акумулятор перевірений, 12,6 В у спокої, стартер торік міняли. При запуску мотор крутиться мляво. ' + COLD + ' Коробка в P, запускати безпечно.',
     how: 'У спокої погана клема невидима. Утримуй «Крутити стартер» і міряй у цей час: кожен товстий дріт має губити не більше 0,2 В.',
-    board: () => ({ comps: [{ id: 'bat', type: 'battery', x: 100, y: 440, name: 'Акумулятор' }, { id: 'S', type: 'starter', x: 620, y: 180, name: 'Стартер' }, { id: 'K', type: 'switch', x: 260, y: 160, name: 'Кнопка запуску', hold: 1 }, { id: 'G0', type: 'gnd', x: 420, y: 580, name: 'Маса кузова' }, { id: 'GE', type: 'gnd', x: 900, y: 500, name: 'Кріплення «косички» до кузова' }],
+    board: () => ({ sch: 'crank', comps: [{ id: 'bat', type: 'battery', x: 100, y: 440, name: 'Акумулятор' }, { id: 'S', type: 'starter', x: 620, y: 180, name: 'Стартер' }, { id: 'K', type: 'switch', x: 360, y: 330, name: 'Кнопка запуску', hold: 1 }, { id: 'G0', type: 'gnd', x: 420, y: 580, name: 'Маса кузова' }, { id: 'GE', type: 'gnd', x: 900, y: 500, name: 'Кріплення «косички» до кузова' }],
       wires: [W('w0', 'bat.n', 'G0.m', BLK, 25, { len: .5 }), W('w1', 'bat.p', 'S.30', RED, 25, { len: 1.2 }), W('w2', 'bat.p', 'K.1', RED, 2.5), W('w3', 'K.2', 'S.50', YEL, 2.5), W('w4', 'S.31', 'GE.m', BLK, 25, { len: .6, fault: 'res', res: .035, name: 'Масова «косичка» двигуна' })] }),
     acts: [{ t: 'Крутити стартер', hold: 1, down: S => { S.c.comps.K.on = true; }, up: S => { S.c.comps.K.on = false; } }],
     goals: [{ t: 'Під час запуску виміряй, скільки губить плюсовий дріт', ok: S => S.c.comps.S.run && S.mode === 'V' && !S.m.idle && Math.abs(S.m.v) < .5 && S.exact('bat.p', 'S.30') }, { t: 'Знайди з’єднання, яке губить понад 1 В', ok: S => S.c.comps.S.run && S.V(1, 7, (n, r, b) => [r, b].some(x => S.lo(x, 'S.31')) && [r, b].some(x => S.lo(x, 'GND') || S.lo(x, 'bat.n'))) }, { t: 'Полагодь: стартер крутить бадьоро', ok: S => S.c.comps.S.rpm > .75 }],
@@ -161,7 +161,7 @@ const LEVELS = [
   { id: 'charge', ch: 2, t: 'На генераторі 14,4 В. Все гаразд?', en: 'Charging circuit',
     story: 'Двигун працює на холостих, увімкнено обігрів скла. Клієнт сам поміряв на генераторі: «14,4 В, генератор нормальний». Але акумулятор за тиждень сідає. ' + COLD,
     how: 'Одна цифра доводить лише те, що є в одній точці. Поміряй на самому акумуляторі при заведеному двигуні: норма 13,8–14,5 В.',
-    board: () => ({ comps: [{ id: 'bat', type: 'battery', E: 12.3, x: 100, y: 420, name: 'Акумулятор' }, { id: 'GEN', type: 'alternator', run: 1, x: 600, y: 120, name: 'Генератор' }, { id: 'F1', type: 'fuse', A: 30, x: 860, y: 260, name: 'F1' }, { id: 'H', type: 'heater', W: 200, x: 980, y: 440, name: 'Обігрів скла' }, { id: 'G0', type: 'gnd', x: 400, y: 580, name: 'Маса АКБ' }, { id: 'G1', type: 'gnd', x: 760, y: 420, name: 'Маса двигуна' }, { id: 'G2', type: 'gnd', x: 860, y: 600, name: 'Маса обігріву' }],
+    board: () => ({ sch: 'charge', comps: [{ id: 'bat', type: 'battery', E: 12.3, x: 100, y: 420, name: 'Акумулятор' }, { id: 'GEN', type: 'alternator', run: 1, x: 600, y: 120, name: 'Генератор' }, { id: 'F1', type: 'fuse', A: 30, x: 860, y: 260, name: 'F1' }, { id: 'H', type: 'heater', W: 200, x: 980, y: 440, name: 'Обігрів скла' }, { id: 'G0', type: 'gnd', x: 400, y: 580, name: 'Маса АКБ' }, { id: 'G1', type: 'gnd', x: 760, y: 420, name: 'Маса двигуна' }, { id: 'G2', type: 'gnd', x: 860, y: 600, name: 'Маса обігріву' }],
       wires: [W('w0', 'bat.n', 'G0.m', BLK, 25, { len: .5 }), W('w1', 'GEN.B', 'bat.p', RED, 25, { fault: 'res', res: .35, name: 'Дріт B+ генератора' }), W('w2', 'GEN.31', 'G1.m', BRN, 25, { len: .4 }), W('w3', 'bat.p', 'F1.a', RED, 2.5), W('w4', 'F1.b', 'H.a', RED, 2.5), W('w5', 'H.b', 'G2.m', BRN, 2.5)] }),
     goals: [{ t: 'Виміряй напругу на генераторі', ok: S => S.V(13.8, 14.6, (n, r) => S.lo(r, 'GEN.B')) }, { t: 'Виміряй напругу на акумуляторі', ok: S => S.V(11.5, 13.4, (n, r, b) => S.lo(r, 'bat.p') && (S.lo(b, 'GND') || S.lo(b, 'bat.n'))) }, { t: 'Полагодь: на акумуляторі понад 13,8 В', ok: S => S.c.v('bat.p', 'bat.n') > 13.8 }],
     hints: ['На генераторі 14,4, на акумуляторі менше 13. Різниця губиться між ними.', 'Постав щупи на B+ генератора і «+» акумулятора: побачиш втрату на дроті. Заміни його.'],

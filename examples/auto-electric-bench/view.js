@@ -2,10 +2,10 @@
 THREE.ColorManagement.legacyMode = false;
 class Bench {
   constructor(host, on) {
-    this.host = host; this.on = on; this.items = {}; this.wires = {}; this.parts = []; this.anim = 0;
+    this.host = host; this.on = on; this.ls = innerWidth < 700 ? 1.35 : 1; this.items = {}; this.wires = {}; this.parts = []; this.anim = 0; this.tapAt = -1e4;
     const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
     r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .95;
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.75 : 2));
+    r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; r.shadowMap.type = THREE.PCFSoftShadowMap; r.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.75 : 2));
     host.prepend(r.domElement); r.domElement.setAttribute('aria-label', '3D-стенд'); r.domElement.style.touchAction = 'none';
     const s = this.s = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(36, 1, .1, 120);
     const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(new THREE.RoomEnvironment(), .04).texture;
@@ -35,6 +35,7 @@ class Bench {
   }
   plane(w, h, t, o = {}) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, ...o })); m.rotation.x = -Math.PI / 2; return m; }
   text(s, size, col = '#fff', wt = 700, maxW = 9) {
+    size *= this.ls;
     const F = `${wt} ${size}px "Fira Sans Condensed","Arial Narrow",sans-serif`, c = document.createElement('canvas').getContext('2d'); c.font = `${wt} 100px "Fira Sans Condensed","Arial Narrow",sans-serif`;
     const wd = t => c.measureText(t).width * size / 100, L = ['']; for (const w of s.split(' ')) { const n = (L[L.length - 1] + ' ' + w).trim(); if (wd(n) > maxW && L[L.length - 1]) L.push(w); else L[L.length - 1] = n; }
     const w = Math.max(...L.map(wd)) + size * .3, h = L.length * size * 1.12 + size * .1;
@@ -163,11 +164,13 @@ class Bench {
   load(c, def) {
     for (const id in this.wires) this.dropWire(id); for (const id in this.items) this.world.remove(this.items[id].g); this.items = {}; this.c = c; this.smokes.forEach(s => { s.l = 0; s.sp.visible = false; });
     this.printMat(def.car); for (const k of Object.values(c.comps)) this.build(k); for (const w of Object.values(c.wires)) this.drawWire(w);
-    const B = this.bb = new THREE.Box3(); for (const it of Object.values(this.items)) B.expandByObject(it.g); for (const o of Object.values(this.wires)) B.expandByObject(o.g); this.fit(); this.sel(null);
+    const B = this.bb = new THREE.Box3(); for (const it of Object.values(this.items)) B.expandByObject(it.g); for (const o of Object.values(this.wires)) B.expandByObject(o.g); this.fit(); this.sel(null); this.sh = 5; this.hn = null;
   }
+  zoom(k) { const c = this.cam.position, t = this.ctl.target, d = c.distanceTo(t), n = Math.max(3.2, Math.min(34, d * k)); c.sub(t).multiplyScalar(n / d).add(t); }
+  zoomAt(x, y) { const p = this.onPlane(x, y, 0), o = this.cam.position.clone().sub(this.ctl.target); if (o.length() < 9) return this.fit(); this.ctl.target.set(p.x, 0, p.z); this.cam.position.copy(this.ctl.target).add(o.setLength(6.5)); }
   fit() {
-    if (!this.bb) return; const B = this.bb, c = B.getCenter(new THREE.Vector3()), s = B.getSize(new THREE.Vector3()), t = Math.tan(this.cam.fov * Math.PI / 360), w = Math.max(8, s.x + .6), h = Math.max(5, s.z + 1.1), el = 1.02;
-    const d = Math.max(w / 2 / t / this.cam.aspect + h * .22, (h * Math.sin(el) + 1) / 2 / t + .6); const z0 = c.z + (this.cam.aspect > 1 ? .1 : .5); this.ctl.target.set(c.x, 0, z0); this.cam.position.set(c.x, Math.sin(el) * d, z0 + Math.cos(el) * d); this.ctl.update();
+    if (!this.bb) return; const B = this.bb, c = B.getCenter(new THREE.Vector3()), s = B.getSize(new THREE.Vector3()), t = Math.tan(this.cam.fov * Math.PI / 360), w = Math.max(8, s.x + .6), h = Math.max(5, s.z + (this.pp.r && this.pp.b ? .8 : 1.9) + Math.max(0, s.y - 1.6) * .9), el = this.cam.aspect < 1.15 ? 1.22 : 1.02;
+    const d = Math.max(w / 2 / t / this.cam.aspect + h * .22, (h * Math.sin(el) + 1) / 2 / t + .6); const z0 = c.z + .35 - Math.max(0, s.y - 1.6) * .45; this.ctl.target.set(c.x, 0, z0); this.cam.position.set(c.x, Math.sin(el) * d, z0 + Math.cos(el) * d); this.ctl.update();
   }
   size() { const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return; const f = Math.abs((this.cam.aspect || 1) - w / h) > .15; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (f) this.fit(); }
 
@@ -176,7 +179,7 @@ class Bench {
     const mk = col => { const g = new THREE.Group(), m = this.mat(col, .4); const n = this.cyl(.008, .3, this.metal(), .028, 10); n.position.y = .15; const h = this.cyl(.055, .8, m, .085, 16); h.position.y = .7; const k = this.cyl(.11, .05, m); k.position.y = .36; g.add(n, h, k); g.rotation.set(-.5, 0, col === '#d3202f' ? .45 : -.45); this.s.add(g); return g; };
     this.pr = { r: mk('#d3202f'), b: mk('#17191c') }; this.pw = {}; this.pp = { r: null, b: null };
   }
-  parkPos(k) { const B = this.bb; return new THREE.Vector3((B ? (B.min.x + B.max.x) / 2 : 0) + (k === 'r' ? -.35 : .35), .06, Math.min(4.1, (B ? B.max.z : 3) + .35)); }
+  parkPos(k) { const B = this.bb; return new THREE.Vector3((B ? (B.min.x + B.max.x) / 2 : 0) + (k === 'r' ? -.35 : .35), .06, Math.min(4.5, (B ? B.max.z : 3) + 1.15)); }
   setProbe(k, node, pos) {
     this.pp[k] = node; const g = this.pr[k], i = node && this.pinInfo(node), p = pos || (i ? i.pos.clone() : this.parkPos(k)); g.position.copy(p); const cp = this.pw[k]; if (cp) { this.s.remove(cp); cp.geometry.dispose(); }
     const top = new THREE.Vector3(0, 1.1, 0).applyEuler(g.rotation).add(p), z = Math.max(4.6, p.z + 1.5), end = new THREE.Vector3((k === 'r' ? 1.5 : 2) + this.ctl.target.x, .05, z);
@@ -200,9 +203,9 @@ class Bench {
       if (d.kind === 'probe') this.setProbe(d.k, null, p.clone()); else { const a = this.pinInfo(d.n); this.ghost(a, { pos: p, dir: n ? this.pinInfo(n).dir : 'n' }); }
     });
     const up = e => {
-      if (!d || e.pointerId !== d.id) return; const q = d; d = null; this.ctl.enabled = true; this.ghost(null); this.hover(null);
+      if (!d || e.pointerId !== d.id) return; const q = d; d = null; if (e.pointerType !== 'mouse') this.tapAt = performance.now(); this.ctl.enabled = true; this.ghost(null); this.hover(null);
       if (q.kind === 'probe') { if (q.mv) this.on.probe(q.k, q.to || null); return; } if (q.mv) { if (q.kind === 'pin') q.to && this.on.link(q.n, q.to); return; }
-      if (e.type === 'pointercancel') return; if (q.kind === 'pin') return this.on.pin(q.n); const h = this.hit(q.x, q.y); this.on.pick(h);
+      if (e.type === 'pointercancel') return; if (q.kind === 'pin') { const L = q.lim > 20 ? this.nodes().map(([n, p]) => { const s = this.scr(p); return [n, Math.hypot(s[0] - q.x, s[1] - q.y)]; }).filter(a => a[1] < 27).sort((a, b) => a[1] - b[1]) : []; if (L.length > 1 && L[1][1] - L[0][1] < 11) return this.on.choose(L.slice(0, 6).map(a => a[0])); return this.on.pin(q.n); } const h = this.hit(q.x, q.y), now = performance.now(); if (!h && this.lt && now - this.lt < 350) { this.lt = 0; this.zoomAt(q.x, q.y); return; } this.lt = h ? 0 : now; this.on.pick(h);
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
@@ -233,6 +236,7 @@ class Bench {
   puff(p, dark) { const s = this.smokes.find(s => s.l <= 0); if (!s) return; s.l = 1; s.sp.visible = true; s.sp.material.color.set(dark ? '#33363a' : '#8d9298'); s.sp.position.copy(p); s.v.set((Math.random() - .5) * .3, .8 + Math.random() * .5, (Math.random() - .5) * .3); }
   spark(p, n = 24) { let k = 0; for (const s of this.sparks) if (s.l <= 0 && k++ < n) { s.l = .5 + Math.random() * .5; s.m.visible = true; s.m.position.copy(p); s.v.set((Math.random() - .5) * 4, 1 + Math.random() * 3.4, (Math.random() - .5) * 4); } this.flash.position.copy(p).add(new THREE.Vector3(0, .5, 0)); this.flash.intensity = 7; }
   frame(dt, xray) {
+    if (this.gh || (this.sh = (this.sh || 0) + 1) % 6 === 0) this.r.shadowMap.needsUpdate = true;
     const c = this.c; for (const it of Object.values(this.items)) it.up(dt);
     const M4 = new THREE.Matrix4(); let n = 0;
     for (const o of Object.values(this.wires)) {

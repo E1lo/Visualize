@@ -40,7 +40,7 @@ class Circuit {
   add(c) {
     if (c.type === 'lamp') { c.W = c.W || 55; c.T = 293; }
     if (c.type === 'fan') c.w = 0;
-    if (c.type === 'fuse') { c.A = c.A || 10; c.st = c.st || 'ok'; c.h = 0; c.peak = 0; }
+    if (c.type === 'fuse') { c.A = c.A || 10; c.A0 = c.A; c.st = c.st || 'ok'; c.h = 0; c.peak = 0; }
     if (c.type === 'battery') c.E = c.E || 12.65;
     if (c.type === 'module') { c.outOn = false; }
     c.P = pinsOf(c); this.comps[c.id] = c; return c;
@@ -90,7 +90,7 @@ class Circuit {
           if (c.fault === 'cangnd') R(p('H'), p('31'), .4);
           if (c.alive) {
             S(p('H'), p('31'), 2.5, 25e3); S(p('L'), p('31'), 2.5, 25e3);
-            if (!this.busDead && this.talkers > 1 && this.on && this.on[c.id]) E.push({ a: p('H'), b: p('L'), g: 0, i: .005 / this.talkers });
+            if (!this.busDead && this.talkers > 1 && this.on && this.on[c.id]) E.push({ a: p('H'), b: p('L'), g: .0025 / this.talkers, i: .0058 / this.talkers }); // передавач не дає понад ~2 В
           }
           if (c.out && c.outOn && c.alive && !c.outTrip) R(p('30'), p(c.out), .012, { fet: c });
         }
