@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Стенд автоелектрика</title>
+<meta name="claude:search" content="3D-симулятор автоелектрики українською: на синьому робочому столі людина прокладає дроти між акумулятором, реле, запобіжниками, фарами й блоками, міряє мультиметром і шукає несправності. Коротке замикання палить запобіжники й дроти. Є навчальний сканер з автосканом, кодуванням і адаптаціями та режим випадкових несправностей. Auto electrics wiring simulator, circuit lab, training game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;600&family=Fira+Sans+Condensed:wght@600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12161b);--ink:light-dark(#14191f,#eef1f4);--dim:light-dark(#56606b,#a3adb8);--line:light-dark(#d5dbe1,#2f3842);--soft:light-dark(#eef2f6,#1d242c);--blue:light-dark(#1c5c96,#74b4ec);--fill:#1c5c96;--yel:#f5bf0f;--red:light-dark(#c01229,#ff7a80);--ok:light-dark(#157a41,#5bd18a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Fira Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,b,.cd,button{font-family:"Fira Sans Condensed","Arial Narrow",system-ui,sans-serif}
+button{font-size:16px;font-weight:700;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;line-height:1.15;touch-action:manipulation}
+button:hover{border-color:var(--blue)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:1px}
+button[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:#fff}button.go{background:var(--fill);border-color:var(--fill);color:#fff}button:disabled{opacity:.45;cursor:default}
+select,input{font:16px "Fira Sans",sans-serif;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:6px 10px;max-width:100%}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:var(--fill);color:#fff}
+header h1{font-size:24px;margin:0 auto 0 0;line-height:1.05}header button{background:#ffffff1c;border-color:#ffffff40;color:#fff}header button[aria-pressed=true]{background:var(--yel);border-color:var(--yel);color:#14191f}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 370px;grid-template-rows:auto minmax(0,1fr);height:100%}header{grid-column:1/-1}
+#bench{position:relative;overflow:hidden;background:#7a5636}#bench canvas{display:block;width:100%;height:100%;outline:0;user-select:none}
+#side{overflow-y:auto;display:flex;flex-direction:column;border-left:1px solid var(--line)}
+#side section{padding:14px 16px;border-bottom:1px solid var(--line)}
+#task h2{font-size:27px;line-height:1.05;margin:0 0 2px}.en{color:var(--dim);font-size:15px}#task p{margin:10px 0}.how{background:var(--soft);padding:10px 12px;border-radius:8px}
+ol.g{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}ol.g li{display:grid;grid-template-columns:24px 1fr;gap:8px;font-weight:600}ol.g svg{width:22px;height:22px;margin-top:1px}ol.g li.d{color:var(--dim);font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hint{border-left:0;background:var(--soft);padding:9px 12px;border-radius:8px;margin:8px 0}
+#meter{background:var(--yel);color:#14191f}#meter .in{background:#20262d;border-radius:12px;padding:12px}
+#lcd{background:#b9c7ae;border-radius:6px;height:84px;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 12px;color:#141a12;position:relative}#lcd svg{height:58px;flex:0 1 auto;max-width:80%}#lcd b{font-size:26px;width:34px;text-align:center}#lcd i{position:absolute;left:12px;top:7px;font:600 14px "Fira Sans",sans-serif;max-width:60%}
+.md{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}#meter button{background:#353d47;border-color:#4b5561;color:#fff;padding:4px;font-size:16px}#meter button[aria-pressed=true]{background:var(--yel);color:#14191f;border-color:var(--yel)}
+.jk{display:flex;gap:8px;align-items:center;margin-top:10px;color:#e7ebef;font-size:15px}.jk button{flex:1}#meter button.r[aria-pressed=true]{background:#c8102e;color:#fff;border-color:#c8102e}
+#mnote{margin:9px 0 0;font-size:15px;line-height:1.35;min-height:2.7em;color:#fff}
+#tools{position:absolute;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;right:12px;pointer-events:none}#tools>*{pointer-events:auto}#tools button{box-shadow:0 1px 5px #0004}
+#gauge{display:flex;gap:6px}#acts{margin-left:auto;display:flex;gap:6px}#acts button{background:var(--yel);color:#14191f;border-color:var(--yel);user-select:none;-webkit-user-select:none}
+#goal{display:none;position:absolute;left:0;right:0;bottom:0;border:0;border-radius:0;background:#14191f;color:#fff;text-align:left;font-size:16px;padding:8px 14px}#goal[hidden]{display:none!important}#insp{position:absolute;left:12px;bottom:12px;width:min(400px,calc(100% - 24px));background:var(--bg);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px #0006}#insp:empty{display:none}#insp h3{margin:0 40px 2px 0;font-size:20px;line-height:1.1}#insp p{margin:4px 0 10px;color:var(--dim);font-size:15px}#insp .x{position:absolute;right:6px;top:6px;border:0;font-size:24px;padding:0;width:44px}
+#toast{position:absolute;right:12px;bottom:12px;width:min(340px,calc(100% - 24px));display:grid;gap:8px;pointer-events:none}#toast div{background:#14191f;color:#fff;border-radius:10px;padding:11px 14px;font-size:16px;line-height:1.35;box-shadow:0 4px 16px #0006}#toast .bad{background:#b30f26}#toast .good{background:#12683a}#toast b{display:block;font-size:18px}
+dialog{border:0;border-radius:14px;padding:0;background:var(--bg);color:var(--ink);width:min(980px,calc(100vw - 20px));max-height:calc(100% - 20px);overflow:auto}dialog::backdrop{background:#0009}
+.dh{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--fill);color:#fff;position:sticky;top:0;z-index:1}.dh h2{margin:0 auto 0 0;font-size:25px;line-height:1.05}.dh button{background:#ffffff1c;border-color:#ffffff40;color:#fff}.db{padding:16px 18px 20px}
+.ch{margin:18px 0 8px;font-size:20px}.ch:first-child{margin-top:0}.lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.lv button{text-align:left;display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 14px;min-height:62px;align-items:center}.lv small{font:400 14px "Fira Sans",sans-serif;color:var(--dim);grid-column:1}.lv .sc{grid-row:1/3;grid-column:2;font-size:22px;color:var(--ok)}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:18px}.big button{background:var(--yel);border-color:var(--yel);color:#14191f;text-align:left;padding:14px 16px;font-size:21px}.big small{display:block;font:400 15px "Fira Sans",sans-serif;margin-top:3px}
+.score{font:800 64px/1 "Fira Sans Condensed",sans-serif;margin:0}.pen{list-style:none;padding:0;margin:10px 0}.pen li{display:flex;gap:12px;padding:7px 0;border-top:1px solid var(--line)}.pen b{color:var(--red);width:44px;flex:none}
+.qa{display:grid;gap:8px;margin:10px 0}.qa button{text-align:left;font:600 16px/1.3 "Fira Sans",sans-serif}.qa .y{background:var(--ok);color:var(--bg);opacity:1}.qa .n{background:var(--red);color:var(--bg);opacity:1}
+#pc{width:min(860px,calc(100vw - 20px))}#pc .dh{background:#3d4650}.win{padding:14px 16px;font-size:16px}.win h3{margin:0 0 8px;font-size:21px;line-height:1.1}.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}.menu button{text-align:left}.menu small,.u{display:block;font:400 14px "Fira Sans",sans-serif;color:var(--dim)}
+.log{font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;max-height:46vh;overflow:auto}.log .e{color:var(--red)}.log .o{color:var(--ok)}
+.code{font:700 19px ui-monospace,Menlo,monospace;width:100%;letter-spacing:.04em}.bits{display:grid;gap:4px;margin:10px 0}.bits label{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 10px;background:var(--soft);border-radius:8px}.bits input{min-height:0;width:22px;height:22px;accent-color:var(--fill);flex:none}
+.by{display:flex;gap:6px;overflow-x:auto;padding:4px}.by button{flex:none;font-family:ui-monospace,Menlo,monospace}.warn{color:var(--red);font-weight:600}.bar{height:14px;background:var(--soft);border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;background:var(--fill)}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:20px;text-align:center;padding:20px}
+@media(max-width:1000px){#goal{display:block}#bench #insp,#bench #toast{bottom:56px}html,body{height:auto}#app{display:block;height:auto}#bench{height:min(62vh,600px)}#side{display:grid;grid-template-columns:1fr 1fr;border:0;overflow:visible}#task{order:2}#meter{order:1}}
+@media(max-width:640px){#side{display:block}header{padding:6px 10px;gap:6px}header h1{font-size:19px;width:100%}header button{padding:6px 9px;font-size:15px;flex:1 1 auto}#bench{height:52vh;min-height:330px}#tools{left:6px;right:6px;top:6px;gap:4px}#tools button{padding:4px 9px;font-size:15px}#insp{left:6px;width:calc(100% - 12px);padding:8px 12px}#insp p{margin-bottom:6px}#toast{right:6px;bottom:52px}#lcd{height:66px}#lcd svg{height:44px}#mnote{min-height:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="app">
+<header><h1>Стенд автоелектрика</h1><button id="bMap">Завдання</button><button id="bScan" hidden>Сканер</button><button id="bX" aria-pressed="false">Показати струм</button><button id="bSnd" aria-pressed="true">Звук</button><button id="bRe">Спочатку</button></header>
+<div id="bench"><p id="load">Збираю стенд…</p>
+<div id="tools"><button data-t="wire" aria-pressed="true">Дріт</button><button data-t="r" aria-pressed="false">Червоний щуп</button><button data-t="b" aria-pressed="false">Чорний щуп</button><select id="mm" aria-label="Товщина нового дроту"></select><button id="bUndo" title="Скасувати останній дріт">Назад</button><button id="bFit">Весь стенд</button><span id="acts"></span></div>
+<button id="goal"></button><div id="toast" aria-live="polite"></div><div id="insp"></div></div>
+<div id="side"><section id="meter"><div class="in"><div id="lcd"><i id="li"></i><span id="seg"></span><b id="un"></b></div>
+<div class="md" id="md"></div><div class="jk"><span>Червоний провід у гнізді</span><button data-j="V" class="r" aria-pressed="true">VΩ</button><button data-j="A" class="r" aria-pressed="false">10A</button></div><p id="mnote"></p></div></section><section id="task"></section></div>
+</div>
+<dialog id="dlg"></dialog><dialog id="pc"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="engine.js"></script><script src="levels.js"></script><script src="view.js"></script><script src="scanner.js"></script><script src="app.js"></script>
+</body></html>
