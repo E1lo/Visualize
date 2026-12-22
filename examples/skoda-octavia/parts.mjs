@@ -1,7 +1,7 @@
 // Everything that is not sheet metal: lamps, trim, wheels, cabin and running gear.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { AXLE_F, AXLE_R, DIM, P, WHEEL_Y, alongFront, alongRear, buildPanels, onFront, onRear, onSide, toGeometry } from "./body.mjs";
+import { AXLE_F, AXLE_R, DIM, P, WHEEL_Y, alongFront, alongRear, buildPanels, onFront, onRear, onSide, toGeometry, trims } from "./body.mjs";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, side: THREE.DoubleSide, ...o });
@@ -16,7 +16,7 @@ export function materials() {
     lens: phys(0xcfdde6, { roughness: 0.03, transparent: true, opacity: 0.2, clearcoat: 1 }),
     redLens: phys(0xb30d14, { roughness: 0.08, transparent: true, opacity: 0.72, clearcoat: 1 }),
     chrome: std(0xe4e8ea, { metalness: 0.95, roughness: 0.16 }),
-    gloss: phys(0x07090a, { roughness: 0.12, clearcoat: 1 }),
+    gloss: phys(0x07090a, { roughness: 0.3, clearcoat: 0.45, clearcoatRoughness: 0.12 }),
     black: std(0x101214, { roughness: 0.75 }),
     lampBack: std(0x24292d, { metalness: 0.7, roughness: 0.35 }),
     rubber: std(0x17191b, { roughness: 0.88 }),
@@ -31,7 +31,7 @@ export function materials() {
     beige: std(0xb9b2a3, { roughness: 0.92 }),
     carpet: std(0x1d2022, { roughness: 1 }),
     screen: glow(0x2f8fd0, 0x0a0f13),
-    drl: glow(0xf4f8ff, 0xaab2b8), low: glow(0xffffff, 0x79838a), turn: glow(0xff9a1a, 0xb08a55),
+    drl: glow(0xf4f8ff, 0xaab2b8), low: glow(0xffffff, 0x79838a), turn: glow(0xff9a1a, 0x8d8272),
     tail: glow(0xff1a1a, 0x5a0c0f), brake: glow(0xff2a20, 0x6a0f12), reverse: glow(0xffffff, 0xb9bec2),
   };
 }
@@ -94,7 +94,8 @@ function seat(M, x, z) {
 export function buildCar(M) {
   const G = {}, node = (n) => (G[n] ??= new THREE.Group());
   const S = buildPanels(), put = (n, k, m, o) => { const e = new THREE.Mesh(toGeometry(S[k], o === undefined, o < 0), m); e.castShadow = !m.transparent; e.receiveShadow = true; e.name = k; node(n).add(e); if (S[k].edge.pos.length) { const w = new THREE.Mesh(toGeometry(S[k].edge, o === undefined, o < 0), m === M.chrome || m === M.redLens ? m : M.edge); w.name = `${k}-edge`; node(n).add(w); } return e; };
-  const doors = {}, windows = {};
+  const doors = {}, windows = {}, trim = trims(), flip = (p, s) => p.map((v) => V(v.x, v.y, v.z * s));
+  const seal = (n, half, m, r) => node(n).add(tube([...flip(half, -1).reverse(), ...half], r, m, half.length * 3, 6));
 
   /* sheet metal and glass */
   put("bonnet", "bonnet", M.paint); put("body", "fender", M.paint); put("body", "sideBody", M.paint); put("body", "roof", M.paint);
@@ -106,12 +107,13 @@ export function buildCar(M) {
   put("lights", "tailOuter", M.redLens); put("lights", "tailBackOuter", M.lampBack);
   put("tailgate", "tailInner", M.redLens); put("tailgate", "tailBackInner", M.lampBack);
   for (const [s, k] of [[1, "L"], [-1, "R"]]) {
-    for (const [d, list, px] of [["F", ["frontDoor", "trimFront", "pillarFront", "glassFront"], 1.4], ["R", ["rearDoor", "trimRear", "pillarRear", "glassRear", "glassQuarter"], 2.5]]) {
+    for (const [d, list, px] of [["F", ["frontDoor", "pillarFront", "glassFront"], 1.4], ["R", ["rearDoor", "pillarRear", "glassRear", "glassQuarter"], 2.5]]) {
       const name = `door${d}${k}`, h = node(name);
       for (const n of list) {
-        const e = put(name, n, n.startsWith("glass") ? M.glass : n.startsWith("trim") ? M.chrome : n.startsWith("pillar") ? M.gloss : M.paint, s);
+        const e = put(name, n, n.startsWith("glass") ? M.glass : n.startsWith("pillar") ? M.gloss : M.paint, s);
         if (n === "glassFront" || n === "glassRear") windows[d + k] = e;
       }
+      for (const p of trim[d === "F" ? "front" : "rear"]) h.add(tube(flip(p, s), 0.0062, M.chrome, p.length * 2, 6));
       // Door card, armrest and speaker sit just behind the outer skin.
       const cx = d === "F" ? 1.93 : 2.86, w = d === "F" ? 0.96 : 0.62;
       h.add(rbox(w, 0.5, 0.035, M.trim, [cx, 0.71, s * 0.775], null, 0.017), rbox(w * 0.62, 0.05, 0.075, M.plastic, [cx + 0.05, 0.72, s * 0.735], null, 0.02), cyl(0.075, 0.012, M.black, [cx - w * 0.34, 0.54, s * 0.755], "z"));
@@ -129,6 +131,8 @@ export function buildCar(M) {
     m.position.set(1.655, 1.047, 0.892); if (s < 0) { m.scale.z = -1; m.position.z *= -1; } node(`doorF${k}`).add(m);
   }
 
+  seal("body", trim.screen, M.black, 0.006); seal("tailgate", trim.rearGlass, M.black, 0.006);
+
   /* nose */
   const nose = node("frontBumper");
   for (let i = -10; i <= 10; i++) {
@@ -138,7 +142,8 @@ export function buildCar(M) {
     const a = onFront(z, lo, -0.012).pos, b = onFront(z, hi, -0.012).pos, d = b.clone().sub(a), s = rbox(0.034, d.length(), 0.013, M.gloss, null, null, 0.005);
     s.position.copy(a).add(b).multiplyScalar(0.5); s.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); nose.add(s);
   }
-  const sensor = face(rbox(0.15, 0.08, 0.012, M.gloss, null, null, 0.005), onFront(0, 0.585, 0.0)); nose.add(sensor);
+  // Radar-transparent insert in the middle of the grille keeps the same ribbed look.
+  nose.add(face(group([-2, -1, 0, 1, 2].map((i) => rbox(0.019, 0.095, 0.016, M.gloss, [i * 0.0275, 0, 0], null, 0.004)), rbox(0.142, 0.1, 0.006, M.black, [0, 0, -0.006], null, 0.003)), onFront(0, 0.578, 0.004)));
   nose.add(face(group(rbox(0.545, 0.13, 0.016, M.black, [0, 0, -0.012], null, 0.006), label("OCTAVIA", 0.52, 0.112, { bg: "#0b0d0f" })), onFront(0, 0.398, 0.028)));
   nose.add(tube(Array.from({ length: 25 }, (_, i) => { const d = (i - 12) / 12; return alongFront(Math.abs(d) * 0.93, 0.302, -0.008, d < 0).pos; }), 0.006, M.chrome, 80, 6));
   const badge = group(cyl(0.043, 0.008, M.chrome, null, "z", 0.043, 48), cyl(0.034, 0.01, M.gloss, null, "z", 0.034, 48)); badge.position.set(0.112, 0.787, 0); badge.lookAt(-1, 1.32, 0); node("bonnet").add(badge);
@@ -198,7 +203,7 @@ export function buildCar(M) {
   for (let i = 0; i < 7; i++) { const a = (i * Math.PI * 2) / 7, b = rbox(0.008, 0.11, 0.045, M.trim, [0.435, 0.47 + Math.cos(a) * 0.1, 0.1 + Math.sin(a) * 0.1], [a, 0.3, 0], 0.003); K.add(b); }
   K.add(tube([[0.38, 0.64, -0.28], [0.48, 0.66, -0.32], [0.62, 0.64, -0.34]], 0.02, M.rubber), tube([[0.38, 0.3, 0.28], [0.5, 0.3, 0.2], [0.66, 0.36, 0.05]], 0.02, M.rubber));
   const X = node("exhaust");
-  X.add(tube([[1.03, 0.52, -0.16], [1.1, 0.36, -0.14], [1.3, 0.22, -0.06], [1.8, 0.2, 0.0], [2.8, 0.2, 0.0], [3.1, 0.24, -0.05], [3.35, 0.32, -0.2], [3.6, 0.36, -0.3]], 0.026, M.steel, 120, 10), cyl(0.062, 0.26, M.alloy, [1.12, 0.36, -0.14], "y"), cyl(0.055, 0.42, M.steel, [2.2, 0.2, 0], "x"), rbox(0.24, 0.15, 0.62, M.steel, [4.18, 0.33, 0.06], null, 0.07), tube([[3.6, 0.36, -0.3], [3.8, 0.36, -0.3], [3.98, 0.34, -0.2], [4.08, 0.33, -0.12]], 0.026, M.steel), tube([[4.26, 0.33, 0.3], [4.36, 0.33, 0.4], [4.5, 0.325, 0.43]], 0.026, M.chrome));
+  X.add(tube([[1.03, 0.52, -0.16], [1.1, 0.36, -0.14], [1.3, 0.22, -0.06], [1.8, 0.2, 0.0], [2.8, 0.2, 0.0], [3.1, 0.24, -0.05], [3.35, 0.32, -0.2], [3.6, 0.36, -0.3]], 0.026, M.steel, 120, 10), cyl(0.062, 0.26, M.alloy, [1.12, 0.36, -0.14], "y"), cyl(0.055, 0.42, M.steel, [2.2, 0.2, 0], "x"), rbox(0.24, 0.15, 0.62, M.steel, [4.18, 0.33, 0.06], null, 0.07), tube([[3.6, 0.36, -0.3], [3.8, 0.36, -0.3], [3.98, 0.34, -0.2], [4.08, 0.33, -0.12]], 0.026, M.steel));
   const F = node("fuel");
   F.add(rbox(0.5, 0.2, 1.02, M.plastic, [3.08, 0.31, 0], null, 0.07), cyl(0.07, 0.03, M.black, [3.0, 0.425, -0.24]), tube([[3.15, 0.38, -0.48], [3.4, 0.5, -0.66], [3.62, 0.8, -0.76]], 0.024, M.black), tube([[2.9, 0.26, 0.2], [2.2, 0.21, 0.2], [1.4, 0.24, 0.2], [1.1, 0.5, 0.05]], 0.006, M.copper, 60, 6));
   const spring = (x, y, z, h, r, n) => tube(Array.from({ length: n * 10 + 1 }, (_, i) => [x + Math.cos((i * Math.PI) / 5) * r, y + (h * i) / (n * 10), z + Math.sin((i * Math.PI) / 5) * r]), 0.0075, M.steel, n * 16, 6);

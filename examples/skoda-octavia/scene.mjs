@@ -26,9 +26,11 @@ function route(a, b) {
   const out = [b]; while (out[0] !== a) { if (!from[out[0]]) return [a, b]; out.unshift(from[out[0]]); } return out;
 }
 
-export function mount(canvas, { dark, onPick, onHover }) {
+export function mount(canvas, { dark, onPick, onHover, light = false }) {
   const presets = Object.fromEntries(Object.entries(CAMS).map(([k, [position, target]]) => [k, { position, target, zoom: 1 }]));
-  const stage = createStudioStage(canvas, { theme: "light", cameraMode: "telephoto", fov: 30, cameraPresets: presets, initialCamera: "hero", gtaoRadius: 0.16, gtaoIntensity: 0.7, pixelRatioCap: 1.75 });
+  const stage = createStudioStage(canvas, { theme: "light", cameraMode: "telephoto", fov: 30, cameraPresets: presets, initialCamera: "hero", gtao: !light, gtaoRadius: 0.16, gtaoIntensity: 0.7, pixelRatioCap: light ? 1.6 : 1.75 });
+  // The skin is one thin sheet: push the shadow lookup off it, or it shades itself in stripes.
+  stage.scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) { o.shadow.normalBias = 0.035; o.shadow.bias = -0.0004; } });
   const M = materials(); M.turnL = M.turn.clone(); M.turnR = M.turn.clone();
   const car = buildCar(M), root = new THREE.Group(); root.position.x = OFF; stage.root.add(root);
   const groupOf = {};
@@ -51,6 +53,10 @@ export function mount(canvas, { dark, onPick, onHover }) {
   const shade = document.createElement("canvas"); shade.width = shade.height = 256;
   const sx = shade.getContext("2d"), gr = sx.createRadialGradient(128, 128, 20, 128, 128, 126); gr.addColorStop(0, "rgba(0,0,0,.62)"); gr.addColorStop(0.62, "rgba(0,0,0,.34)"); gr.addColorStop(1, "rgba(0,0,0,0)"); sx.fillStyle = gr; sx.fillRect(0, 0, 256, 256);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 2.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shade), transparent: true, depthWrite: false })); ground.position.y = 0.002; ground.renderOrder = -1; stage.root.add(ground);
+
+  // Name tags for the exploded view sit at the middle of each assembly.
+  const middle = {}; root.updateMatrixWorld(true);
+  for (const a of ASSEMBLIES) { const k = Object.keys(a.g)[0], b = new THREE.Box3().setFromObject(car.G[k]), c = b.getCenter(new THREE.Vector3()); c.x -= OFF; if (a.id === "body") c.y = 1.42; middle[a.id] = { k, c, name: a.name }; }
 
   /* dimensions */
   const dims = new THREE.Group(); root.add(dims);
@@ -154,12 +160,18 @@ export function mount(canvas, { dark, onPick, onHover }) {
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
   const under = (ev) => {
     const r = canvas.getBoundingClientRect(); ptr.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, stage.camera);
-    if (S.mode === "elec") return ray.intersectObject(elec, true).find((h) => h.object.userData.unit)?.object.userData.unit ?? null;
+    if (S.mode === "elec") {
+      const hits = ray.intersectObject(elec, true).filter((h) => h.object.userData.unit); if (!hits.length) return null;
+      // Neighbours overlap from some angles: in the drill, a tap that passes through the target counts.
+      const near = S.quiz && hits.find((h) => h.object.userData.unit === S.quiz && h.distance - hits[0].distance < 1);
+      return (near || hits[0]).object.userData.unit;
+    }
     if (S.mode === "parts") { let o = ray.intersectObjects(Object.values(car.G), true).find((h) => h.object.material.opacity > 0.3)?.object; while (o && !o.userData.asm) o = o.parent; return o?.userData.asm ?? null; }
     return null;
   };
   canvas.addEventListener("pointerdown", (ev) => { down = [ev.clientX, ev.clientY]; });
   canvas.addEventListener("pointerup", (ev) => { if (down && Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) < 6 && S.mode !== "out") onPick(under(ev)); down = null; });
+  canvas.addEventListener("pointercancel", () => { down = null; });
   canvas.addEventListener("pointerleave", (ev) => onHover(null, ev));
   let hoverAt = 0; canvas.addEventListener("pointermove", (ev) => { if (ev.pointerType === "touch" || ev.buttons || performance.now() - hoverAt < 60) return; hoverAt = performance.now(); onHover(under(ev), ev); });
 
@@ -173,7 +185,8 @@ export function mount(canvas, { dark, onPick, onHover }) {
     paint(hex) { each(M.paint, (c) => { c.color.set(hex); c.metalness = hex === 0xe9ecec ? 0.05 : 0.35; }); },
     tags() {
       if (S.mode === "out") return S.dims ? DIMTAGS.map(([p, t]) => ({ t, ...project(V3(p)) })) : [];
-      if (S.mode !== "elec" || now.ghost < 0.6) return [];
+      if (S.mode === "parts") return (S.pick ? [S.pick] : canvas.clientWidth < 520 || S.explode < 0.45 ? [] : ASSEMBLIES.map((a) => a.id)).map((id) => ({ t: middle[id].name, hot: id === S.pick, ...project(middle[id].c.clone().add(car.G[middle[id].k].position)) }));
+      if (S.mode !== "elec" || now.ghost < 0.6 || S.quiz) return [];
       return (S.step ? S.step.u : S.pick ? [S.pick] : canvas.clientWidth < 520 ? ["J519", "J623", "R242", "TL"] : ["J533", "J519", "J623", "J104", "R242", "J285", "bat", "TL", "J769"]).map((id) => ({ t: units[id].u.code, hot: true, ...project(units[id].pos.clone().add(new THREE.Vector3(0, units[id].u.size[1] / 2 + 0.05, 0))) }));
     },
   };

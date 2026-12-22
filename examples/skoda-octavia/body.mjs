@@ -13,14 +13,17 @@ export const AXLE_F = DIM.FO, AXLE_R = DIM.FO + DIM.WB, WHEEL_Y = 0.325, ARCH_R 
 
 /* ---------- plan outline, front centre to rear centre ---------- */
 const PLAN = [[0, 0], [0.006, 0.15], [0.02, 0.28], [0.054, 0.452], [0.106, 0.567], [0.22, 0.71], [0.363, 0.812], [0.507, 0.865], [0.707, 0.889], [0.95, 0.893], [1.365, 0.888], [2.4, 0.89], [3.2, 0.893], [3.6, 0.893], [3.865, 0.883], [4.151, 0.859], [4.38, 0.804], [4.523, 0.71], [4.623, 0.567], [4.666, 0.395], [4.684, 0.2], [4.689, 0]];
-const planCurve = new THREE.CatmullRomCurve3(PLAN.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal");
+// Extend past both centre points with their mirror images: the nose and tail stay smooth across z = 0.
+const mirrorEnds = (p) => [[p[1][0], -p[1][1]], ...p, [p.at(-2)[0], -p.at(-2)[1]]];
+const planCurve = new THREE.CatmullRomCurve3(mirrorEnds(PLAN).map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal");
 planCurve.arcLengthDivisions = 1500;
-export const PLAN_LEN = planCurve.getLength();
+const PLAN_ALL = planCurve.getLength(), PLAN_0 = (() => { const L = planCurve.getLengths(); let i = 1; while (planCurve.getPoint(i / (L.length - 1)).z < 0) i++; const a = planCurve.getPoint((i - 1) / (L.length - 1)).z, b = planCurve.getPoint(i / (L.length - 1)).z; return L[i - 1] + (L[i] - L[i - 1]) * (-a / (b - a)); })();
+export const PLAN_LEN = PLAN_ALL - 2 * PLAN_0 - (planCurve.getLength() - PLAN_ALL);
 function plan(q) {
-  const u = Math.min(1, Math.max(0, q / PLAN_LEN)), p = planCurve.getPointAt(u), t = planCurve.getTangentAt(u);
+  const u = Math.min(1, Math.max(0, q / PLAN_LEN)), k = (PLAN_0 + u * PLAN_LEN) / PLAN_ALL, p = planCurve.getPointAt(k), t = planCurve.getTangentAt(k);
   if (u < 0.0005) return { x: p.x, z: 0, nx: -1, nz: 0 };
   if (u > 0.9995) return { x: p.x, z: 0, nx: 1, nz: 0 };
-  return { x: p.x, z: p.z, nx: -t.z, nz: t.x };
+  return { x: p.x, z: Math.max(0, p.z), nx: -t.z, nz: t.x };
 }
 
 /* ---------- how far the skin sits inside the outline at each height ---------- */
@@ -87,7 +90,7 @@ const BASE = [[1.12, 0], [1.14, 0.3], [1.22, 0.55], [1.335, 0.708], [1.5, 0.772]
 const ROOF = [[1.9, 0], [1.912, 0.25], [1.95, 0.44], [2.01, 0.525], [2.12, 0.557], [2.35, 0.572], [2.62, 0.577], [2.9, 0.572], [3.12, 0.562], [3.28, 0.55], [3.38, 0.54], [3.44, 0.528], [3.485, 0.495], [3.52, 0.28], [3.53, 0]];
 const roofMid = curve([[1.9, 1.376], [2.033, 1.412], [2.205, 1.444], [2.434, 1.464], [2.606, 1.47], [2.863, 1.47], [3.079, 1.461], [3.251, 1.442], [3.423, 1.412], [3.53, 1.385]]);
 const roofEdge = curve([[1.9, 1.374], [2.01, 1.372], [2.12, 1.386], [2.35, 1.408], [2.62, 1.418], [2.9, 1.414], [3.12, 1.4], [3.28, 1.383], [3.44, 1.36], [3.53, 1.383]]);
-const ring = (pts) => { const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal"); return (u) => { const p = c.getPoint(u); return [p.x, Math.max(0, p.z)]; }; };
+const ring = (pts) => { const c = new THREE.CatmullRomCurve3(mirrorEnds(pts).map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal"), n = pts.length; return (u) => { const p = c.getPoint((1 + u * (n - 1)) / (n + 1)); return [p.x, Math.max(0, p.z)]; }; };
 const base = ring(BASE), roof = ring(ROOF);
 const RU = 300, RV = 60;
 const house = orient(grid(RU, RV, (u, v) => {
@@ -103,6 +106,8 @@ const roofGrid = orient(grid(RU, 40, (u, v) => {
 
 /* ---------- panel outlines ---------- */
 // q: distance along the outline from the front centre; r: from the rear centre.
+// Daylight opening of the side windows.
+const DLO = [[1.53, 0.95], [3.47, 0.95], [3.47, 1.03], [3.545, 1.065], [3.6, 1.138], [3.566, 1.155], [3.423, 1.212], [3.222, 1.28], [2.936, 1.33], [2.68, 1.343], [2.46, 1.34], [2.262, 1.33], [2.033, 1.31], [1.862, 1.267], [1.69, 1.165], [1.53, 1.004]];
 export const P = {
   headlight: poly([[0.462, 0.724], [0.418, 0.692], [0.51, 0.643], [0.8, 0.65], [1.02, 0.664], [1.138, 0.776], [0.8, 0.766]]),
   grille: sym([[0, 0.671], [0.05, 0.677], [0.184, 0.697], [0.42, 0.703], [0.46, 0.697], [0.51, 0.605], [0.4, 0.486], [0, 0.481]]),
@@ -119,7 +124,7 @@ export const P = {
   bonnet: sym([[0, 0.02], [0.4, 0.02], [0.7, 0.3], [0.765, 0.6], [0.775, 0.9], [0.752, 1.235], [0.7, 1.262], [0.5, 1.135], [0.25, 1.075], [0, 1.062]]),
   glassPlan: sym([...BASE.map(([x, z]) => [Math.max(0, z - 0.012), x])]),
   gateDeck: sym([[0, 3.9], [0.55, 3.9], [0.6, 4.2], [0.625, 4.4], [0.632, 4.8], [0, 4.8]]),
-  dlo: poly([[1.53, 0.95], [3.47, 0.95], [3.47, 1.03], [3.545, 1.065], [3.6, 1.138], [3.566, 1.155], [3.423, 1.212], [3.222, 1.28], [2.936, 1.33], [2.68, 1.343], [2.46, 1.34], [2.262, 1.33], [2.033, 1.31], [1.862, 1.267], [1.69, 1.165], [1.53, 1.004]]),
+  dlo: poly(DLO),
   screen: sym([[0, 0.98], [0.695, 0.98], [0.69, 1.02], [0.572, 1.352], [0.4, 1.366], [0, 1.37]]),
   rearGlass: sym([[0, 1.122], [0.572, 1.122], [0.586, 1.14], [0.5, 1.352], [0.4, 1.37], [0, 1.376]]),
 };
@@ -172,15 +177,12 @@ export function buildPanels() {
     { name: "sideBody", f: all, opt: { depth: 0 } },
   ], 0.0022, T);
   const S = side(P.dlo), dlo = (c) => (c.p[2] > 0.45 ? S(c) : -1), X = (a, b) => (c) => Math.min(c.p[0] - a, b - c.p[0]);
-  const chrome = (c) => { const d = dlo(c); return Math.min(d, 0.013 - d); };
   const pane = (a, b) => (c) => Math.min(dlo(c) - 0.02, X(a, b)(c));
   const both = (f, g) => (c) => Math.min(f(c), g(c));
   partition(house, [
     { name: "windscreen", f: (c) => (c.p[0] < 2.2 ? P.screen(c.p[2], c.p[1]) : -1), gap: 0.001, opt: { depth: 0 } },
     { name: "rearGlass", f: (c) => (c.p[0] > 3.3 ? P.rearGlass(c.p[2], c.p[1]) : -1), gap: 0.001, opt: { depth: 0 } },
     { name: "gate", f: (c) => (c.p[0] > 3.3 ? P.gate(c.p[2] + (c.p[1] > 1.12 ? 0.16 * (c.p[1] - 1.12) : 0), 1) : -1), opt: sheet },
-    { name: "trimFront", f: both(chrome, X(1, 2.542)), gap: 0, opt: { depth: 0.01, offset: 0.004 } },
-    { name: "trimRear", f: chrome, gap: 0, opt: { depth: 0.01, offset: 0.004 } },
     { name: "glassFront", f: pane(1.4, 2.476), gap: 0, opt: { depth: 0 } },
     { name: "glassRear", f: pane(2.664, 3.224), gap: 0, opt: { depth: 0 } },
     { name: "glassQuarter", f: pane(3.246, 3.7), gap: 0, opt: { depth: 0 } },
@@ -198,6 +200,35 @@ export function buildPanels() {
   cut(T("tailBackOuter"), shell, (c) => Math.min(tail(c), -gate(c)) - 0.002, { depth: 0, offset: -0.016 });
   partition(roofGrid, [{ name: "roof", f: all, opt: { depth: 0 } }], 0, T);
   return out;
+}
+
+/* ---------- bright trim and seals: outlines traced onto the glasshouse ---------- */
+/** Where a side-view (x, y) or front-view (z, y) point lands on the glasshouse. */
+function onHouse(a, b, axis, keep) {
+  let best = null, bd = Infinity;
+  for (const row of house.cells) for (const c of row) { if (!keep(c.p)) continue; const d = (c.p[axis] - a) ** 2 + (c.p[1] - b) ** 2; if (d < bd) { bd = d; best = c; } }
+  // Slide from the nearest vertex along its tangent plane to the exact point.
+  const { p, n } = best, o = axis === 0 ? 2 : 0, q = [0, b, 0]; q[axis] = a;
+  q[o] = p[o] - (n[axis] * (a - p[axis]) + n[1] * (b - p[1])) / (n[o] || 1e-6);
+  return { p: q, n };
+}
+function trace(pts, axis, keep, lift, step = 0.02, open = false) {
+  const out = [], n = pts.length;
+  for (let i = 0; i < (open ? n - 1 : n); i++) { const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], k = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step)); for (let j = 0; j < k; j++) out.push([lerp(ax, bx, j / k), lerp(ay, by, j / k)]); }
+  if (open) out.push(pts.at(-1));
+  return out.map(([a, b]) => { const h = onHouse(a, b, axis, keep); return new THREE.Vector3(...h.p.map((v, i) => v + h.n[i] * lift)); });
+}
+const sideOnly = (p) => p[2] > 0.45 && p[0] > 1.36 && p[0] < 3.75;
+export function trims() {
+  const top = DLO.slice(3), low = [[1.545, 1.0], [2.0, 1.006], [2.54, 1.012]], low2 = [[2.548, 1.012], [3.0, 1.02], [3.47, 1.032]];
+  const split = top.findIndex(([x]) => x < 2.545), at = [2.545, 1.341];
+  const T = (p) => trace(p, 0, sideOnly, 0.003, 0.03, true);
+  const half = (pts, back) => trace(pts, 2, (p) => (back ? p[0] > 3.3 : p[0] < 2.2), 0.001, 0.03, true);
+  return {
+    front: [T([at, ...top.slice(split), low[0]]), T(low)], rear: [T([low2.at(-1), ...top.slice(0, split), at]), T(low2)],
+    screen: half([[0.001, 0.985], [0.69, 0.985], [0.69, 1.02], [0.572, 1.352], [0.4, 1.366], [0.001, 1.37]], false),
+    rearGlass: half([[0.001, 1.122], [0.572, 1.122], [0.586, 1.14], [0.5, 1.352], [0.4, 1.368], [0.001, 1.374]], true),
+  };
 }
 
 /* ---------- placing small parts on the skin ---------- */
