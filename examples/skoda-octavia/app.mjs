@@ -132,24 +132,26 @@ panel.oninput = (e) => { if (e.target.id === "ex") { if (run) close(); car.S.exp
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (run) close(); else endDrill(); });
 
 /* ---------- boot ---------- */
-function boot() {
+async function boot() {
   try {
-    car = mount($("gl"), { dark: isDark(), light: matchMedia("(pointer: coarse)").matches, onPick: (id) => { if (drill) { if (id) pick(id); return; } if (id || car.S.pick) id ? pick(id) : pick(car.S.pick); }, onHover: (id, ev) => {
+    car = mount($("gl"), { dark: isDark(), onPick: (id) => { if (drill) { if (id) pick(id); return; } if (id || car.S.pick) id ? pick(id) : pick(car.S.pick); }, onHover: (id, ev) => {
       const t = $("tip"), name = id && !car.S.quiz && (mode === "elec" ? `${unit(id).code} · ${unit(id).name}` : ASSEMBLIES.find((a) => a.id === id)?.name); t.hidden = !name; $("gl").style.cursor = name ? "pointer" : "";
       if (name) { const r = $("view").getBoundingClientRect(); t.textContent = name; t.style.left = `${Math.min(ev.clientX - r.left + 14, r.width - t.offsetWidth - 8)}px`; t.style.top = `${ev.clientY - r.top + 16}px`; } } });
   } catch (err) { $("load").textContent = "Не вдалося запустити 3D. Увімкни апаратне прискорення в налаштуваннях браузера й онови сторінку."; console.error(err); return; }
+  await car.warm().catch(() => {}); // a failed warm-up only means the first frames compile as they go
   $("load").hidden = true; $("load").style.display = "none"; setMode("out");
   const retheme = () => car.theme(isDark());
   new MutationObserver(retheme).observe(root, { attributes: true, attributeFilter: ["data-theme"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
   new ResizeObserver(() => { car.resize(); }).observe($("view"));
-  let last = performance.now(), tick = 0;
+  let last = performance.now(), tick = 0, drew = false;
   const frame = (dt) => {
-    car.update(calm.matches ? Math.min(dt * 1, 0.05) : dt); const tags = car.tags(), box = $("tags");
+    if (!car.update(calm.matches ? Math.min(dt * 1, 0.05) : dt)) return false; const tags = car.tags(), box = $("tags");
     while (box.children.length < tags.length) box.append(document.createElement("span")); while (box.children.length > tags.length) box.lastChild.remove();
     // Nudge overlapping tags apart so every code stays readable.
     const put = []; tags.sort((a, b) => a.y - b.y).forEach((t, i) => { const el = box.children[i]; if (el.textContent !== t.t) el.textContent = t.t; el.className = t.hot ? "hot" : ""; const w = el.offsetWidth || 50; let y = t.y - 26; for (const p of put) if (Math.abs(p.x - t.x) < (p.w + w) / 2 + 4 && y < p.y + 27) y = p.y + 27; put.push({ x: t.x, y, w }); el.style.transform = `translate(${Math.round(t.x - w / 2)}px,${Math.round(y)}px)`; el.style.visibility = t.on ? "" : "hidden"; });
+    return true;
   };
-  const loop = (t) => { const dt = Math.min(0.05, (t - last) / 1000); last = t; if (!window.__hold && !document.hidden) frame(dt); tick = requestAnimationFrame(loop); };
+  const loop = (t) => { const ms = t - last, dt = Math.min(0.05, ms / 1000); last = t; if (!window.__hold && !document.hidden) { if (drew && ms < 1000) car.pace(ms); drew = frame(dt); } tick = requestAnimationFrame(loop); };
   tick = requestAnimationFrame(loop); window.__car = { car, frame, setMode, get run() { return run; }, tick: () => tick };
 }
 requestAnimationFrame(() => setTimeout(boot, 30));

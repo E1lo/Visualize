@@ -1,5 +1,6 @@
 // The live 3D scene: Visualize's Engine A stage, the car, the harness and effects.
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createStudioStage } from "../../src/studio/engine-a.ts";
 import { DIM } from "./body.mjs";
 import { buildCar, cyl, materials, rbox } from "./parts.mjs";
@@ -26,9 +27,34 @@ function route(a, b) {
   const out = [b]; while (out[0] !== a) { if (!from[out[0]]) return [a, b]; out.unshift(from[out[0]]); } return out;
 }
 
-export function mount(canvas, { dark, onPick, onHover, light = false }) {
+/** Join meshes that share a material and never move apart: hundreds of draw calls become dozens. */
+function weld(top, movers) {
+  top.updateWorldMatrix(true, true);
+  const sets = new Map(), gone = [];
+  top.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || !o.visible) return;
+    let home = o.parent; while (home !== top && !movers.has(home)) home = home.parent;
+    if (movers.has(o)) return;
+    const k = [home.id, o.material.id, o.castShadow, o.receiveShadow, o.renderOrder].join(); if (!sets.has(k)) sets.set(k, { home, o, list: [] });
+    const m = home.matrixWorld.clone().invert().multiply(o.matrixWorld), g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const n of Object.keys(g.attributes)) if (n !== "position" && n !== "normal" && !(n === "uv" && o.material.map)) g.deleteAttribute(n);
+    g.morphAttributes = {}; g.clearGroups(); g.applyMatrix4(m);
+    if (m.determinant() < 0) for (const a of Object.values(g.attributes)) for (let i = 0; i < a.count; i += 3) for (let c = 0; c < a.itemSize; c++) { const t = a.getComponent(i + 1, c); a.setComponent(i + 1, c, a.getComponent(i + 2, c)); a.setComponent(i + 2, c, t); }
+    sets.get(k).list.push(g); gone.push(o);
+  });
+  for (const o of gone) { o.removeFromParent(); o.geometry.dispose(); }
+  for (const { home, o, list } of sets.values()) { const g = mergeGeometries(list), n = new THREE.Mesh(g, o.material); n.castShadow = o.castShadow; n.receiveShadow = o.receiveShadow; n.renderOrder = o.renderOrder; home.add(n); for (const x of list) x.dispose(); }
+}
+
+export function mount(canvas, { dark, onPick, onHover }) {
   const presets = Object.fromEntries(Object.entries(CAMS).map(([k, [position, target]]) => [k, { position, target, zoom: 1 }]));
-  const stage = createStudioStage(canvas, { theme: "light", cameraMode: "telephoto", fov: 30, cameraPresets: presets, initialCamera: "hero", gtao: !light, gtaoRadius: 0.16, gtaoIntensity: 0.7, pixelRatioCap: light ? 1.6 : 1.75 });
+  const stage = createStudioStage(canvas, { theme: "light", cameraMode: "telephoto", fov: 30, cameraPresets: presets, initialCamera: "hero", gtao: false, pixelRatioCap: 1.6 });
+  const { renderer } = stage; renderer.shadowMap.autoUpdate = false;
+  // The stage moves the camera; this module decides when a new picture is worth drawing.
+  canvas.__studioSkipDraw = true;
+  // Older laptops with built-in Intel graphics get smaller shadows from the start.
+  const gl = renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info"), weak = /intel/i.test(String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ""));
+  if (weak) stage.scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) o.shadow.mapSize.set(1024, 1024); });
   // The skin is one thin sheet: push the shadow lookup off it, or it shades itself in stripes.
   stage.scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) { o.shadow.normalBias = 0.035; o.shadow.bias = -0.0004; } });
   const M = materials(); M.turnL = M.turn.clone(); M.turnR = M.turn.clone();
@@ -47,6 +73,8 @@ export function mount(canvas, { dark, onPick, onHover, light = false }) {
     const asm = k === "floor" ? "floor" : g.userData.asm, map = (own[asm] ??= new Map());
     g.traverse((o) => { if (!o.isMesh) return; const b = o.material; if (!map.has(b)) { const c = b.clone(); c.userData = { ...b.userData, base: b, op: b.opacity, tr: b.transparent }; map.set(b, c); (mats[asm] ??= []).push(c); } o.material = map.get(b); });
   }
+  const movers = new Set([...Object.values(car.doors).map((d) => d.h), ...Object.values(car.windows)]);
+  for (const g of Object.values(car.G)) weld(g, movers);
   const each = (base, f) => { for (const m of Object.values(own)) { const c = m.get(base); if (c) f(c); } };
 
   /* ground */
@@ -101,12 +129,15 @@ export function mount(canvas, { dark, onPick, onHover, light = false }) {
   const echoes = [-0.5, -0.18, 0.18, 0.5].flatMap((z) => [0, 1, 2].map((i) => { const e = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 32, 1.5).rotateZ(-0.75).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x12b5a6, transparent: true })); e.position.set(4.66 - Math.abs(z) * 0.12, 0.55, z); e.userData.k = i / 3; e.visible = false; root.add(e); return e; }));
 
   /* state */
+  let seen = "", posed = "", stale = true, scale = 1, slow = 0;
   const S = { mode: "out", explode: 0, pick: null, buses: new Set(Object.keys(BUSES)), step: null, fx: {}, user: {}, dims: false, dark, t: 0 };
   const now = { explode: 0, ghost: 0, doors: 0, bonnet: 0, gate: 0, window: 0 };
   const palette = () => (S.mode === "elec" ? "#0b1216" : S.dark ? "#15191b" : "#dedbd3");
   const bg = new THREE.Color(palette());
-  function theme(d) { S.dark = d; stage.setTheme("light"); stage.scene.background = bg; ground.material.opacity = d ? 0.95 : 0.8; }
+  function theme(d) { S.dark = d; stage.setTheme("light"); stage.scene.background = bg; ground.material.opacity = d ? 0.95 : 0.8; stale = true; }
   theme(dark);
+  // One pass per see-through surface: two would make Three.js rebuild its materials on every frame.
+  stage.scene.traverse((o) => { if (o.material) o.material.forceSinglePass = true; });
   const pivot = (g, h, axis, a) => { g.position.set(0, 0, 0); g.quaternion.setFromAxisAngle(axis, a); g.position.copy(h).sub(h.clone().applyQuaternion(g.quaternion)); };
   const UP = new THREE.Vector3(0, 1, 0), ZZ = new THREE.Vector3(0, 0, 1), HB = V3([1.2, 0.98, 0]), HG = V3([3.5, 1.4, 0]);
   const near = (k, to, dt, s = 4) => { now[k] += (to - now[k]) * (1 - Math.exp(-dt * s)); if (Math.abs(to - now[k]) < 1e-4) now[k] = to; return now[k]; };
@@ -153,7 +184,35 @@ export function mount(canvas, { dark, onPick, onHover, light = false }) {
       if (st) for (const [a, b, bus] of st.w) { const w = wire(a, b, bus), count = Math.min(8, Math.max(2, Math.round(w.len * 2.4))); for (let i = 0; i < count && n < dots.length; i++) { let k = (S.t * (0.95 / Math.max(0.5, w.len)) + i / count) % 1; if (st.lock) k = Math.min(k, 0.96); const d = dots[n++]; w.curve.getPointAt(w.a === a ? k : 1 - k, d.position); d.visible = true; d.material.color.set(st.lock ? "#ff5a4a" : "#ffffff"); } }
       while (n < dots.length) dots[n++].visible = false;
     }
-    stage.render(dt);
+    stage.render(dt); return draw(fx);
+  }
+
+  /* Draw only when the picture changed, and redo shadows only when a part moved. */
+  const r3 = (v) => Math.round(v * 1000);
+  function draw(fx) {
+    const c = stage.camera, pose = [now.explode, now.doors, now.bonnet, now.gate, now.window].map(r3).join();
+    let glow = 0, fade = 0; for (const l of Object.values(mats)) for (const m of l) { fade += m.opacity; glow += m.emissiveIntensity ?? 0; }
+    if (elec.visible) { for (const w of wires.values()) fade += w.m.opacity; for (const u of Object.values(units)) { fade += u.m.opacity; glow += u.m.emissiveIntensity; } }
+    const moving = S.step || fx.waves || fx.engine ? S.t : 0;
+    const sig = [pose, r3(now.ghost), r3(fade), r3(glow), r3(moving), r3(bg.r + bg.g * 3 + bg.b * 7), S.mode, S.pick, dims.visible, ...c.position.toArray().map(r3), ...c.quaternion.toArray().map((v) => Math.round(v * 1e4)), r3(c.zoom), r3(c.fov ?? 0)].join();
+    if (sig === seen && !stale) return false;
+    if (pose !== posed || stale) renderer.shadowMap.needsUpdate = true;
+    seen = sig; posed = pose; stale = false; renderer.render(stage.scene, c); return true;
+  }
+  const fit = () => { stage.resize(); if (scale < 1) { renderer.setPixelRatio(renderer.getPixelRatio() * scale); renderer.setSize(canvas.clientWidth, canvas.clientHeight, false); } stale = true; };
+  /** Told how long each drawn frame took; lowers the resolution when the machine cannot keep up. */
+  function pace(ms) {
+    slow = Math.max(0, slow + (ms > 36 ? 1 : -0.5)); if (slow < 8 || scale <= 0.5) return;
+    slow = 0; scale = scale > 0.8 ? 0.7 : 0.5; if (scale === 0.5) renderer.shadowMap.enabled = false; fit();
+  }
+  /** Compile both the solid and the faded version of every material up front, off the main thread where the browser can. */
+  async function warm() {
+    const all = Object.values(mats).flat(), solid = all.filter((m) => !m.transparent), shown = elec.visible;
+    elec.visible = true;
+    try {
+      const a = renderer.compileAsync(stage.scene, stage.camera); await a;
+      for (const m of solid) { m.transparent = true; m.needsUpdate = true; } await renderer.compileAsync(stage.scene, stage.camera);
+    } finally { for (const m of solid) { m.transparent = false; m.needsUpdate = true; } elec.visible = shown; stale = true; }
   }
 
   /* pointer: a click that did not drag picks what is under it */
@@ -177,12 +236,12 @@ export function mount(canvas, { dark, onPick, onHover, light = false }) {
 
   const project = (p) => { const v = p.clone(); v.x += OFF; v.project(stage.camera); return { x: (v.x * 0.5 + 0.5) * canvas.clientWidth, y: (-v.y * 0.5 + 0.5) * canvas.clientHeight, on: v.z < 1 }; };
   return {
-    S, update, theme, resize: () => stage.resize(), stage, units, wires,
+    S, update, theme, resize: fit, pace, warm, redraw: () => { stale = true; }, stage, units, wires,
     camera(k) { // Step back on narrow screens so the whole car still fits.
       const c = CAMS[k]; if (!c) return; const asp = canvas.clientWidth / Math.max(1, canvas.clientHeight), f = Math.max(1, 1.5 / asp), t = V3(c[1]), p = V3(c[0]).sub(t).multiplyScalar(f).add(t);
       stage.setCameraPreset(k, { position: p.toArray(), target: c[1], zoom: 1 }); stage.goToCamera(k, 1);
     },
-    paint(hex) { each(M.paint, (c) => { c.color.set(hex); c.metalness = hex === 0xe9ecec ? 0.05 : 0.35; }); },
+    paint(hex) { each(M.paint, (c) => { c.color.set(hex); c.metalness = hex === 0xe9ecec ? 0.05 : 0.35; }); stale = true; },
     tags() {
       if (S.mode === "out") return S.dims ? DIMTAGS.map(([p, t]) => ({ t, ...project(V3(p)) })) : [];
       if (S.mode === "parts") return (S.pick ? [S.pick] : canvas.clientWidth < 520 || S.explode < 0.45 ? [] : ASSEMBLIES.map((a) => a.id)).map((id) => ({ t: middle[id].name, hot: id === S.pick, ...project(middle[id].c.clone().add(car.G[middle[id].k].position)) }));
